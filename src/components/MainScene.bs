@@ -1,0 +1,55 @@
+sub init()
+    m.home = m.top.findNode("home")
+    m.rails = m.top.findNode("rails")
+    m.player = m.top.findNode("player")
+    m.focusedName = m.top.findNode("focusedName")
+    m.synopsis = m.top.findNode("synopsis")
+
+    m.rails.content = buildCatalog(ParseJson(ReadAsciiFile("pkg:/data/home.json")))
+    m.rails.observeField("rowItemFocused", "onTileFocused")
+    m.rails.observeField("rowItemSelected", "onTileSelected")
+    m.player.observeField("closed", "onPlayerClosed")
+    m.rails.setFocus(true)
+    m.top.signalBeacon("AppLaunchComplete")
+end sub
+
+' Catalog JSON (fc-contracts fixtures/home.json) -> RowList content: root > rails > titles.
+function buildCatalog(home as object) as object
+    root = CreateObject("roSGNode", "ContentNode")
+    for each rail in home.rails
+        row = root.createChild("ContentNode")
+        row.title = rail.name
+        for each t in rail.titles
+            item = row.createChild("ContentNode")
+            item.addFields({ accent: t.accent, year: t.year, durationSec: t.durationSec })
+            item.id = t.id
+            item.title = t.name
+            item.description = t.synopsis
+            item.url = t.stream.url
+            item.streamFormat = t.stream.format
+        end for
+    end for
+    return root
+end function
+
+function focusedItem(rowCol as object) as object
+    return m.rails.content.getChild(rowCol[0]).getChild(rowCol[1])
+end function
+
+sub onTileFocused()
+    item = focusedItem(m.rails.rowItemFocused)
+    m.focusedName.text = item.title
+    m.synopsis.text = item.description
+end sub
+
+sub onTileSelected()
+    m.home.visible = false
+    m.player.visible = true
+    m.player.content = focusedItem(m.rails.rowItemSelected)
+end sub
+
+sub onPlayerClosed()
+    m.player.visible = false
+    m.home.visible = true
+    m.rails.setFocus(true)
+end sub

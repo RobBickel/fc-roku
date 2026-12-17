@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="405" viewBox="0 0 540 405">
+  <rect width="540" height="405" fill="#0B0B0F"/>
+  <path d="M270 70 C320 140 350 170 330 240 C320 280 290 300 270 300 C240 300 205 280 200 240 C195 200 225 175 235 140 C250 175 262 185 270 190 C275 150 270 110 270 70 Z" fill="#ff6a2b"/>
+  <text x="270" y="360" text-anchor="middle" font-family="Helvetica, Arial" font-size="40" font-weight="700" fill="#ffffff">fire_channel</text>
+</svg>

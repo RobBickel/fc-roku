@@ -1,0 +1,8 @@
+{
+    "rootDir": "src",
+    "files": ["manifest", "source/**/*", "components/**/*", "images/**/*", "data/**/*", "!**/*.spec.bs"],
+    "stagingDir": "build/app",
+    "retainStagingDir": true,
+    "sourceMap": true,
+    "diagnosticFilters": [{ "src": "node_modules/**/*" }]
+}

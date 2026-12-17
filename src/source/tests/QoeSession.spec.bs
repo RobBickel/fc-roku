@@ -1,0 +1,313 @@
+' The same cases as fc-web-core test/qoe.test.ts and fc-kotlin-core's QoeSession tests, so all three
+' implementations of the shared state machine (docs/architecture.md §2) are held to one behaviour.
+' Contract-schema validation of real device output happens in the E2E run (scripts/e2e.mjs).
+namespace tests
+
+    const MIN = 60000
+
+    class FakeClock
+        t = 1000
+        function now()
+            return m.t
+        end function
+        sub advance(ms)
+            m.t = m.t + ms
+        end sub
+    end class
+
+    class Sink
+        events = []
+        sub send(e)
+            m.events.push(e)
+        end sub
+        function types()
+            out = []
+            for each e in m.events
+                out.push(e.type)
+            end for
+            return out
+        end function
+        function last()
+            return m.events[m.events.count() - 1]
+        end function
+    end class
+
+    @suite("QoE session")
+    class QoeSessionTests extends rooibos.BaseTestSuite
+
+        private clock
+        private sink
+        private s
+
+        protected override sub beforeEach()
+            m.clock = new tests.FakeClock()
+            m.sink = new tests.Sink()
+            m.s = new QoeSession({ titleId: "sintel", sessionId: "sess-0001", clock: m.clock, sink: m.sink })
+        end sub
+
+        private function tail(n)
+            all = m.sink.types()
+            out = []
+            for i = all.count() - n to all.count() - 1
+                out.push(all[i])
+            end for
+            return out
+        end function
+
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        @describe("startup and rebuffers")
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+        @it("measures time to first frame from the play request")
+        function _()
+            m.s.playRequested()
+            m.clock.advance(840)
+            m.s.firstFrame()
+            m.assertEqual(m.sink.types(), ["session_start", "first_frame"])
+            m.assertEqual(m.sink.events[1].startupMs, 840)
+        end function
+
+        @it("reports first_frame only once per session")
+        function _()
+            m.s.playRequested()
+            m.s.firstFrame()
+            m.s.firstFrame()
+            m.assertEqual(m.sink.types(), ["session_start", "first_frame"])
+        end function
+
+        @it("does not count stalls before first frame as rebuffers")
+        function _()
+            m.s.playRequested()
+            m.s.stalled()
+            m.s.firstFrame()
+            m.s.stalled()
+            m.s.resumed()
+            m.assertEqual(m.sink.types(), ["session_start", "first_frame", "rebuffer_start", "rebuffer_end"])
+        end function
+
+        @it("emits a bitrate change only when the bitrate actually changes")
+        function _()
+            m.s.playRequested()
+            m.s.bitrate(2500)
+            m.s.bitrate(2500)
+            m.s.bitrate(5000)
+            kbps = []
+            for each e in m.sink.events
+                if e.type = "bitrate_change" then kbps.push(e.bitrateKbps)
+            end for
+            m.assertEqual(kbps, [2500, 5000])
+        end function
+
+        @it("serialises with the contract's camelCase field names and platform roku")
+        function _()
+            m.s.playRequested()
+            m.clock.advance(500)
+            m.s.firstFrame()
+            json = FormatJson(m.sink.last())
+            q = chr(34)
+            m.assertTrue(json.instr(q + "sessionId" + q + ":" + q + "sess-0001" + q) >= 0, json)
+            m.assertTrue(json.instr(q + "titleId" + q + ":" + q + "sintel" + q) >= 0, json)
+            m.assertTrue(json.instr(q + "platform" + q + ":" + q + "roku" + q) >= 0, json)
+            m.assertTrue(json.instr(q + "startupMs" + q + ":500") >= 0, json)
+            m.assertTrue(json.instr(q + "tsMs" + q + ":") >= 0, json)
+        end function
+
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        @describe("seeks and pauses (architecture §2.3)")
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+        @it("buffering caused by a seek is not a rebuffer, even if it outlasts seek_end")
+        function _()
+            m.s.playRequested() : m.s.firstFrame()
+            m.s.seekStart(10) : m.s.stalled() : m.s.seekEnd(150) : m.s.resumed()
+            m.assertEqual(m.sink.types(), ["session_start", "first_frame", "seek_start", "seek_end"])
+        end function
+
+        @it("a stall after the seek has recovered is a real rebuffer")
+        function _()
+            m.s.playRequested() : m.s.firstFrame()
+            m.s.seekStart(10) : m.s.stalled() : m.s.seekEnd(150) : m.s.resumed()
+            m.s.stalled() : m.s.resumed()
+            m.assertEqual(m.tail(2), ["rebuffer_start", "rebuffer_end"])
+        end function
+
+        @it("buffering while paused is not a rebuffer")
+        function _()
+            m.s.playRequested() : m.s.firstFrame()
+            m.s.pause(30) : m.s.stalled() : m.s.resumed() : m.s.resume(30)
+            m.assertEqual(m.tail(2), ["pause", "resume"])
+            m.assertEqual(m.sink.events.count(), 4)
+        end function
+
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        @describe("engagement (architecture §2.1)")
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+        @it("heartbeats carry position, engagement and time since last input")
+        function _()
+            m.s.playRequested() : m.s.firstFrame()
+            m.clock.advance(30000) : m.s.heartbeat(29.5)
+            e = m.sink.last()
+            m.assertEqual(e.type, "heartbeat")
+            m.assertEqual(e.positionSec, 29.5)
+            m.assertEqual(e.engagement, "active")
+            m.assertEqual(e.lastInputMs, 30000)
+        end function
+
+        @it("goes passive after 90 min without input, and active again on a key press")
+        function _()
+            m.s.playRequested() : m.s.firstFrame()
+            m.clock.advance(89 * tests.MIN) : m.s.heartbeat(5340)
+            m.assertEqual(m.sink.last().engagement, "active")
+            m.clock.advance(1 * tests.MIN) : m.s.heartbeat(5400)
+            m.assertEqual(m.tail(2), ["state_change", "heartbeat"])
+            m.assertEqual(m.sink.last().engagement, "passive")
+            m.s.input()
+            e = m.sink.last()
+            m.assertEqual(e.type, "state_change")
+            m.assertEqual(e.engagement, "active")
+            m.assertEqual(e.lastInputMs, 0)
+        end function
+
+        @it("a signal of absence marks the session abandoned")
+        function _()
+            m.s.playRequested() : m.s.firstFrame()
+            m.s.absent()
+            m.assertEqual(m.sink.last().type, "state_change")
+            m.assertEqual(m.sink.last().engagement, "abandoned")
+            m.s.heartbeat(100)
+            m.assertEqual(m.sink.last().type, "heartbeat")
+            m.assertEqual(m.sink.last().engagement, "abandoned")
+        end function
+
+        @it("the passive threshold is configurable")
+        function _()
+            clock = new tests.FakeClock()
+            clock.t = 0
+            sink = new tests.Sink()
+            s = new QoeSession({ titleId: "t", sessionId: "sess-0002", clock: clock, sink: sink, passiveAfterMs: 5 * tests.MIN })
+            s.playRequested() : s.firstFrame() : clock.advance(5 * tests.MIN) : s.heartbeat(300)
+            m.assertEqual(sink.last().engagement, "passive")
+        end function
+
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        @describe("ending")
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+        @it("ending before the first frame reports exit_before_start")
+        function _()
+            m.s.playRequested() : m.s.endSession("back")
+            m.assertEqual(m.sink.types(), ["session_start", "exit_before_start", "session_end"])
+            m.assertEqual(m.sink.last().endReason, "back")
+        end function
+
+        @it("ends once, with a reason and the final position")
+        function _()
+            m.s.playRequested() : m.s.firstFrame() : m.s.endSession("completed", 888) : m.s.endSession("back", 888)
+            m.assertEqual(m.sink.types(), ["session_start", "first_frame", "session_end"])
+            m.assertEqual(m.sink.last().endReason, "completed")
+            m.assertEqual(m.sink.last().positionSec, 888)
+        end function
+
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        @describe("played-time accounting (for DRM usage reports)")
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+        @it("counts only time actually playing: not before first frame, paused, seeking or rebuffering")
+        function _()
+            m.s.playRequested() : m.clock.advance(900)
+            m.s.firstFrame() : m.clock.advance(10000)
+            m.s.pause(10) : m.clock.advance(5000) : m.s.resume(10)
+            m.clock.advance(4000)
+            m.s.seekStart(14) : m.s.stalled() : m.clock.advance(2000) : m.s.seekEnd(60) : m.s.resumed()
+            m.clock.advance(3000)
+            m.s.stalled() : m.clock.advance(1000) : m.s.resumed()
+            m.clock.advance(1000)
+            m.assertTrue(abs(m.s.drainPlayedSec() - 18) < 0.001)
+        end function
+
+        @it("drain resets the counter, and nothing accrues after the session ends")
+        function _()
+            m.s.playRequested() : m.s.firstFrame() : m.clock.advance(5000)
+            m.assertTrue(abs(m.s.drainPlayedSec() - 5) < 0.001)
+            m.clock.advance(2000) : m.s.endSession("back", 7) : m.clock.advance(10000)
+            m.assertTrue(abs(m.s.drainPlayedSec() - 2) < 0.001)
+            m.assertTrue(m.s.drainPlayedSec() = 0)
+        end function
+
+    end class
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    ' Mapping Roku Video node states onto the session (components/PlayerView.bs)
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @suite("Roku video state adapter")
+    class VideoStateTests extends rooibos.BaseTestSuite
+
+        private clock
+        private sink
+        private a
+
+        protected override sub beforeEach()
+            m.clock = new tests.FakeClock()
+            m.sink = new tests.Sink()
+            m.a = new RokuVideoQoe(new QoeSession({ titleId: "sintel", sessionId: "sess-0003", clock: m.clock, sink: m.sink }))
+        end sub
+
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        @describe("Video node state -> QoE events")
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+        @it("buffering then playing is startup, not a rebuffer")
+        function _()
+            m.a.playRequested()
+            m.a.onState("buffering", 0)
+            m.clock.advance(1200)
+            m.a.onState("playing", 0)
+            m.assertEqual(m.sink.types(), ["session_start", "first_frame"])
+            m.assertEqual(m.sink.events[1].startupMs, 1200)
+        end function
+
+        @it("buffering in the middle of playback is a rebuffer")
+        function _()
+            m.a.playRequested() : m.a.onState("playing", 0)
+            m.a.onState("buffering", 40) : m.a.onState("playing", 40)
+            m.assertEqual(m.sink.types(), ["session_start", "first_frame", "rebuffer_start", "rebuffer_end"])
+        end function
+
+        @it("a trick-play seek (paused, then buffering at a new position) is a seek, not a rebuffer")
+        function _()
+            m.a.playRequested() : m.a.onState("playing", 0)
+            m.a.onState("paused", 30)
+            m.a.onState("buffering", 30)
+            m.a.onState("playing", 150)
+            m.assertEqual(m.sink.types(), ["session_start", "first_frame", "pause", "seek_start", "seek_end", "resume"])
+        end function
+
+        @it("pause then play is a pause and a resume")
+        function _()
+            m.a.playRequested() : m.a.onState("playing", 0)
+            m.a.onState("paused", 30) : m.a.onState("playing", 30)
+            m.assertEqual(m.sink.types(), ["session_start", "first_frame", "pause", "resume"])
+        end function
+
+        @it("finished ends the session as completed")
+        function _()
+            m.a.playRequested() : m.a.onState("playing", 0)
+            m.a.onState("finished", 888)
+            m.assertEqual(m.sink.last().type, "session_end")
+            m.assertEqual(m.sink.last().endReason, "completed")
+        end function
+
+        @it("error reports the code and ends the session with reason error")
+        function _()
+            m.a.playRequested()
+            m.a.onError(-3, "connection refused", 0)
+            m.assertEqual(m.sink.types(), ["session_start", "error", "exit_before_start", "session_end"])
+            m.assertEqual(m.sink.events[1].errorCode, "ROKU_-3")
+            m.assertEqual(m.sink.last().endReason, "error")
+        end function
+
+    end class
+
+end namespace

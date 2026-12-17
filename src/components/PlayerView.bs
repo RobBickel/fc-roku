@@ -1,0 +1,75 @@
+sub init()
+    m.video = m.top.findNode("video")
+    m.video.observeField("state", "onState")
+    m.video.observeField("streamingSegment", "onSegment")
+    m.heartbeat = m.top.findNode("heartbeat")
+    m.heartbeat.observeField("fire", "onHeartbeat")
+    m.qoe = invalid
+end sub
+
+' QoE events go to the debug console (port 8085) as `[qoe] {json}`, matching fc-contracts qoe-event.schema.json.
+class QoeLog
+    sub send(e)
+        print "[qoe] " + FormatJson(e)
+    end sub
+end class
+
+sub onContent()
+    content = m.top.content
+    if content = invalid then return
+    session = new QoeSession({
+        titleId: content.id,
+        sessionId: CreateObject("roDeviceInfo").GetRandomUUID(),
+        clock: new EpochClock(),
+        sink: new QoeLog()
+    })
+    m.qoe = new RokuVideoQoe(session)
+    m.video.content = content
+    m.qoe.playRequested()
+    m.video.control = "play"
+    m.video.setFocus(true)
+    m.heartbeat.control = "start"
+end sub
+
+sub onState()
+    if m.qoe = invalid then return
+    state = m.video.state
+    if state = "error"
+        print "[player] error " + m.video.errorCode.toStr() + ": " + m.video.errorMsg
+        m.qoe.onError(m.video.errorCode, m.video.errorMsg, m.video.position)
+        close()
+    else
+        m.qoe.onState(state, m.video.position)
+        if state = "finished" then close()
+    end if
+end sub
+
+sub onSegment()
+    seg = m.video.streamingSegment
+    if m.qoe = invalid or seg = invalid then return
+    ' segType: 0 muxed, 1 audio, 2 video, 3 captions
+    if seg.segType = 0 or seg.segType = 2 then m.qoe.bitrate(seg.segBitrateBps / 1000)
+end sub
+
+sub onHeartbeat()
+    if m.qoe <> invalid then m.qoe.heartbeat(m.video.position)
+end sub
+
+sub close()
+    m.heartbeat.control = "stop"
+    m.video.control = "stop"
+    m.video.content = invalid
+    m.qoe = invalid
+    m.top.closed = true
+end sub
+
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press or m.qoe = invalid then return false
+    m.qoe.input()
+    if key = "back"
+        m.qoe.endSession("back", m.video.position)
+        close()
+        return true
+    end if
+    return false
+end function

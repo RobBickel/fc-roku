@@ -1,0 +1,32 @@
+name: ci
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: fc-roku }
+      - uses: actions/checkout@v4
+        with: { repository: RobBickel/fc-contracts, path: fc-contracts }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm ci
+        working-directory: fc-roku
+      # 1. Lint / static analysis (BrighterScript compiler diagnostics fail the build)
+      - run: npm run lint
+        working-directory: fc-roku
+      # 2. Unit tests compile (Rooibos runs on a Roku; there is no Roku runtime for Linux CI)
+      - run: npm run build:test
+        working-directory: fc-roku
+      # 3. Contract: no HTTP served by this repo. 4. E2E: on-device only (scripts/e2e.mjs), see TESTING.md.
+      - run: npm run build
+        working-directory: fc-roku
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fc-roku-build
+          path: fc-roku/build/app

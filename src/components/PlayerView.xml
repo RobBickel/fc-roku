@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Full-screen playback with Roku's own trick play UI and ABR. QoE events follow docs/architecture.md §2. -->
+<component name="PlayerView" extends="Group">
+    <interface>
+        <field id="content" type="node" onChange="onContent" />
+        <field id="closed" type="boolean" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/source/QoeSession.bs" />
+    <script type="text/brightscript" uri="PlayerView.bs" />
+    <children>
+        <Video id="video" width="1920" height="1080" enableUI="true" />
+        <Timer id="heartbeat" duration="30" repeat="true" />
+    </children>
+</component>

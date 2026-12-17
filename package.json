@@ -1,0 +1,25 @@
+{
+  "name": "@fire-channel/fc-roku",
+  "version": "1.0.0",
+  "description": "fire_channel for Roku (BrightScript + SceneGraph)",
+  "scripts": {
+    "fixtures": "node scripts/sync-fixtures.mjs",
+    "lint": "npm run fixtures && bsc --project bsconfig.json --createPackage false --copyToStaging false",
+    "build": "npm run fixtures && bsc --project bsconfig.json --createPackage false",
+    "build:test": "npm run fixtures && bsc --project bsconfig.test.json --createPackage false",
+    "deploy": "npm run build && node scripts/deploy.mjs",
+    "test:device": "npm run build:test && node scripts/test-device.mjs",
+    "e2e": "npm run build && node scripts/e2e.mjs"
+  },
+  "author": "",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@fire-channel/contracts": "file:../fc-contracts",
+    "ajv": "^8.17.1",
+    "brighterscript": "^0.69.13",
+    "roku-deploy": "^3.18.5",
+    "rooibos-roku": "^5.17.0"
+  },
+  "private": true,
+  "type": "module"
+}

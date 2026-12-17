@@ -1,0 +1,13 @@
+{
+    "extends": "bsconfig.json",
+    "files": ["manifest", "source/**/*", "components/**/*", "images/**/*", "data/**/*"],
+    "stagingDir": "build/test",
+    "plugins": ["rooibos-roku"],
+    "rooibos": {
+        "isRecordingCodeCoverage": false,
+        "showOnlyFailures": false,
+        "catchCrashes": true,
+        "lineWidth": 70,
+        "keepAppOpen": false
+    }
+}

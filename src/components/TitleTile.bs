@@ -1,0 +1,7 @@
+sub onContent()
+    c = m.top.itemContent
+    if c = invalid then return
+    m.top.findNode("card").color = "0x" + c.accent.mid(1) + "FF"
+    m.top.findNode("name").text = c.title
+    m.top.findNode("meta").text = c.year.toStr() + " · " + ucase(c.streamFormat) + " · " + (c.durationSec \ 60).toStr() + " min"
+end sub

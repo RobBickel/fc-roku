@@ -1,0 +1,280 @@
+' The shared playback state machine (docs/architecture.md §2), ported from fc-web-core src/qoe.ts.
+' Same rules on every platform:
+' - TTFF runs from playRequested() to the first rendered frame.
+' - Stalls before first frame, during a seek (until playback recovers), or while paused are not rebuffers.
+' - Engagement is active / passive / abandoned and is reported on every heartbeat and every change.
+' `end` is reserved in BrightScript, so end() is endSession() here.
+'
+' opts: titleId, sessionId, clock (object with now() in ms), sink (object with send(event)),
+'       passiveAfterMs (optional, default 90 min).
+class QoeSession
+
+    private titleId as string
+    private sessionId as string
+    private platform = "roku"
+    private clock
+    private sink
+    private passiveAfterMs = 5400000
+
+    private requestedAt = invalid
+    private started = false
+    private ended = false
+    private rebuffering = false
+    private seeking = false
+    private seekStall = false
+    private paused = false
+    private lastKbps = invalid
+    private lastInputAt
+    private engagement = "active"
+    private playedMs = 0
+    private lastTick
+
+    function new(opts as object)
+        m.titleId = opts.titleId
+        m.sessionId = opts.sessionId
+        m.clock = opts.clock
+        m.sink = opts.sink
+        if opts.passiveAfterMs <> invalid then m.passiveAfterMs = opts.passiveAfterMs
+        m.lastInputAt = m.clock.now()
+        m.lastTick = m.lastInputAt
+    end function
+
+    sub playRequested()
+        m.requestedAt = m.clock.now()
+        m.lastInputAt = m.requestedAt
+        m.emit("session_start", invalid)
+    end sub
+
+    sub firstFrame()
+        m.tick()
+        if m.started or m.requestedAt = invalid then return
+        m.started = true
+        m.emit("first_frame", { "startupMs": m.clock.now() - m.requestedAt })
+    end sub
+
+    sub stalled()
+        m.tick()
+        if not m.started or m.rebuffering or m.seekStall then return
+        if m.seeking
+            m.seekStall = true
+            return
+        end if
+        if m.paused then return
+        m.rebuffering = true
+        m.emit("rebuffer_start", invalid)
+    end sub
+
+    sub resumed()
+        m.tick()
+        if m.seekStall
+            m.seekStall = false
+            return
+        end if
+        if m.rebuffering
+            m.rebuffering = false
+            m.emit("rebuffer_end", invalid)
+        end if
+    end sub
+
+    sub seekStart(positionSec)
+        m.tick()
+        m.seeking = true
+        m.emit("seek_start", { "positionSec": positionSec })
+    end sub
+
+    sub seekEnd(positionSec)
+        m.tick()
+        m.seeking = false
+        m.emit("seek_end", { "positionSec": positionSec })
+    end sub
+
+    sub pause(positionSec)
+        m.tick()
+        m.paused = true
+        m.emit("pause", { "positionSec": positionSec })
+    end sub
+
+    sub resume(positionSec)
+        m.tick()
+        m.paused = false
+        m.emit("resume", { "positionSec": positionSec })
+    end sub
+
+    sub bitrate(kbps)
+        if m.lastKbps = invalid or kbps <> m.lastKbps
+            m.lastKbps = kbps
+            m.emit("bitrate_change", { "bitrateKbps": cint(kbps) })
+        end if
+    end sub
+
+    sub error(code as string)
+        m.emit("error", { "errorCode": code })
+    end sub
+
+    ' Any remote key press.
+    sub input()
+        m.lastInputAt = m.clock.now()
+        m.setEngagement("active")
+    end sub
+
+    ' A signal that nobody is watching: TV off, input switched, screensaver, app backgrounded, ignored prompt.
+    sub absent()
+        m.setEngagement("abandoned")
+    end sub
+
+    ' Call every 30 s (initial) while the player is open. Also where active -> passive is decided.
+    sub heartbeat(positionSec)
+        if m.engagement = "active" and m.sinceInput() >= m.passiveAfterMs then m.setEngagement("passive")
+        m.emit("heartbeat", { "positionSec": positionSec, "engagement": m.engagement, "lastInputMs": m.sinceInput() })
+    end sub
+
+    sub endSession(reason as string, positionSec = invalid)
+        m.tick()
+        if m.ended then return
+        if not m.started then m.emit("exit_before_start", invalid)
+        extra = { "endReason": reason }
+        if positionSec <> invalid then extra["positionSec"] = positionSec
+        m.emit("session_end", extra)
+        m.ended = true
+    end sub
+
+    ' Seconds actually played since the last call (excludes startup, pauses, seeks, rebuffers). Resets to zero.
+    function drainPlayedSec() as float
+        m.tick()
+        sec = m.playedMs / 1000.0
+        m.playedMs = 0
+        return sec
+    end function
+
+    function getEngagement() as string
+        return m.engagement
+    end function
+
+    private function isPlaying() as boolean
+        return m.started and not m.ended and not m.paused and not m.seeking and not m.seekStall and not m.rebuffering
+    end function
+
+    private sub tick()
+        t = m.clock.now()
+        if m.isPlaying() then m.playedMs = m.playedMs + (t - m.lastTick)
+        m.lastTick = t
+    end sub
+
+    private function sinceInput()
+        d = m.clock.now() - m.lastInputAt
+        if d < 0 then return 0
+        return d
+    end function
+
+    private sub setEngagement(nextState as string)
+        if nextState = m.engagement then return
+        m.engagement = nextState
+        m.emit("state_change", { "engagement": m.engagement, "lastInputMs": m.sinceInput() })
+    end sub
+
+    ' Keys are quoted so they keep the contract's camelCase in FormatJson.
+    private sub emit(eventType as string, extra)
+        if m.ended then return
+        e = { "type": eventType, "sessionId": m.sessionId, "titleId": m.titleId, "platform": m.platform, "tsMs": m.clock.now() }
+        if extra <> invalid then e.append(extra)
+        m.sink.send(e)
+    end sub
+
+end class
+
+' Maps Roku Video node `state` changes onto the session. Roku's built-in trick play pauses, then buffers
+' at the new position, so buffering while paused is a seek; anything else after first frame is a rebuffer.
+class RokuVideoQoe
+
+    private s
+    private started = false
+    private paused = false
+    private seeking = false
+
+    function new(session as object)
+        m.s = session
+    end function
+
+    sub playRequested()
+        m.started = false
+        m.paused = false
+        m.seeking = false
+        m.s.playRequested()
+    end sub
+
+    sub onState(state as string, positionSec)
+        if state = "buffering"
+            if not m.started then return
+            if m.paused and not m.seeking
+                m.seeking = true
+                m.s.seekStart(positionSec)
+            else if not m.seeking
+                m.s.stalled()
+            end if
+        else if state = "playing"
+            if not m.started
+                m.started = true
+                m.s.firstFrame()
+            else if m.seeking
+                m.seeking = false
+                m.s.seekEnd(positionSec)
+                m.s.resumed()
+                if m.paused
+                    m.paused = false
+                    m.s.resume(positionSec)
+                end if
+            else if m.paused
+                m.paused = false
+                m.s.resume(positionSec)
+            else
+                m.s.resumed()
+            end if
+        else if state = "paused"
+            if m.started and not m.paused
+                m.paused = true
+                m.s.pause(positionSec)
+            end if
+        else if state = "finished"
+            m.s.endSession("completed", positionSec)
+        end if
+    end sub
+
+    sub onError(code, message as string, positionSec)
+        m.s.error("ROKU_" + code.toStr())
+        m.s.endSession("error", positionSec)
+    end sub
+
+    sub bitrate(kbps)
+        m.s.bitrate(kbps)
+    end sub
+
+    sub input()
+        m.s.input()
+    end sub
+
+    sub absent()
+        m.s.absent()
+    end sub
+
+    sub heartbeat(positionSec)
+        m.s.heartbeat(positionSec)
+    end sub
+
+    sub endSession(reason as string, positionSec = invalid)
+        m.s.endSession(reason, positionSec)
+    end sub
+
+    function drainPlayedSec() as float
+        return m.s.drainPlayedSec()
+    end function
+
+end class
+
+' Wall-clock milliseconds since the epoch, for event timestamps and durations on the device.
+class EpochClock
+    private dt = CreateObject("roDateTime")
+    function now()
+        m.dt.mark()
+        return m.dt.asSeconds() * 1000& + m.dt.getMilliseconds()
+    end function
+end class

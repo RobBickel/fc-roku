@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home: one RowList rail per catalog rail (fc-contracts fixtures/home.json), D-pad native to RowList. -->
+<component name="MainScene" extends="Scene">
+    <script type="text/brightscript" uri="MainScene.bs" />
+    <children>
+        <Rectangle id="bg" color="0x0B0B0FFF" width="1920" height="1080" />
+        <Group id="home">
+            <Label id="brand" text="fire_channel" translation="[96,56]" color="0xFF6A2BFF">
+                <Font role="font" uri="font:BoldSystemFontFile" size="44" />
+            </Label>
+            <Label id="focusedName" translation="[96,128]" width="1500" color="0xFFFFFFFF">
+                <Font role="font" uri="font:BoldSystemFontFile" size="36" />
+            </Label>
+            <Label id="synopsis" translation="[96,180]" width="1500" height="80" wrap="true" maxLines="2" color="0xB0B0B8FF">
+                <Font role="font" uri="font:SystemFontFile" size="26" />
+            </Label>
+            <RowList
+                id="rails"
+                translation="[96,300]"
+                itemComponentName="TitleTile"
+                numRows="3"
+                itemSize="[1824,330]"
+                rowItemSize="[[420,236]]"
+                rowItemSpacing="[[32,0]]"
+                itemSpacing="[0,40]"
+                showRowLabel="[true]"
+                rowLabelColor="0xE0E0E8FF"
+                rowLabelOffset="[[0,16]]"
+                rowFocusAnimationStyle="floatingFocus"
+                vertFocusAnimationStyle="fixedFocusWrap" />
+        </Group>
+        <PlayerView id="player" visible="false" />
+    </children>
+</component>
