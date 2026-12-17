@@ -1,0 +1,66 @@
+' Launch arguments -> what to play. Roku certification requires deep linking by contentId + mediaType;
+' streamUrl is a development-build-only hook the on-device stream tests use to play local fixtures.
+namespace tests
+
+    @suite("Deep linking")
+    class DeepLinkTests extends rooibos.BaseTestSuite
+
+        private home
+
+        protected override sub beforeEach()
+            m.home = {
+                rails: [
+                    { id: "a", name: "A", titles: [
+                        { id: "sintel", name: "Sintel", stream: { url: "https://x/sintel.mpd", format: "dash" } },
+                        { id: "bbb", name: "Big Buck Bunny", stream: { url: "https://x/bbb.m3u8", format: "hls" } }
+                    ] }
+                ]
+            }
+        end sub
+
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        @describe("resolveLaunch")
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+        @it("plays the catalog title named by contentId and mediaType")
+        function _()
+            r = resolveLaunch({ contentId: "bbb", mediaType: "movie" }, m.home, false)
+            m.assertEqual(r.id, "bbb")
+            m.assertEqual(r.name, "Big Buck Bunny")
+            m.assertEqual(r.url, "https://x/bbb.m3u8")
+            m.assertEqual(r.format, "hls")
+        end function
+
+        @it("an unknown contentId opens home instead of failing")
+        function _()
+            m.assertInvalid(resolveLaunch({ contentId: "nope", mediaType: "movie" }, m.home, false))
+        end function
+
+        @it("a normal launch (no contentId) opens home")
+        function _()
+            m.assertInvalid(resolveLaunch({ source: "homescreen" }, m.home, false))
+            m.assertInvalid(resolveLaunch(invalid, m.home, false))
+        end function
+
+        @it("a streamUrl plays that stream in a development build")
+        function _()
+            r = resolveLaunch({ contentId: "e2e-ladder", mediaType: "movie", streamUrl: "http://10.0.0.2:8091/ladder/manifest.mpd", streamFormat: "dash" }, m.home, true)
+            m.assertEqual(r.id, "e2e-ladder")
+            m.assertEqual(r.url, "http://10.0.0.2:8091/ladder/manifest.mpd")
+            m.assertEqual(r.format, "dash")
+        end function
+
+        @it("a streamUrl is ignored outside a development build")
+        function _()
+            m.assertInvalid(resolveLaunch({ contentId: "e2e-ladder", mediaType: "movie", streamUrl: "http://10.0.0.2/x.mpd", streamFormat: "dash" }, m.home, false))
+        end function
+
+        @it("a streamUrl alongside a catalog contentId still plays the catalog stream outside a development build")
+        function _()
+            r = resolveLaunch({ contentId: "sintel", mediaType: "movie", streamUrl: "http://evil/x.mpd" }, m.home, false)
+            m.assertEqual(r.url, "https://x/sintel.mpd")
+        end function
+
+    end class
+
+end namespace

@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Home: one RowList rail per catalog rail (fc-contracts fixtures/home.json), D-pad native to RowList. -->
 <component name="MainScene" extends="Scene">
+    <interface>
+        <field id="launchArgs" type="assocarray" alwaysNotify="true" onChange="onLaunchArgs" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/source/DeepLink.bs" />
     <script type="text/brightscript" uri="MainScene.bs" />
     <children>
         <Rectangle id="bg" color="0x0B0B0FFF" width="1920" height="1080" />

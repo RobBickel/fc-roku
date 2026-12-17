@@ -10,7 +10,9 @@
     "deploy": "npm run build && node scripts/deploy.mjs",
     "test:device": "npm run build:test && node scripts/test-device.mjs",
     "e2e": "npm run build && node scripts/e2e.mjs",
-    "test": "node --test test/"
+    "test": "node --test test/",
+    "streams": "npm run build && sh scripts/make-ladder.sh && node scripts/streams.mjs",
+    "stream-host": "sh scripts/make-ladder.sh && node scripts/stream-host.mjs"
   },
   "author": "",
   "license": "PolyForm-Noncommercial-1.0.0",

@@ -4,8 +4,13 @@ sub Main(args as object)
     screen.setMessagePort(port)
     scene = screen.CreateScene("MainScene")
     screen.show()
+    ' Deep links: at launch, and while running (manifest supports_input_launch=1).
+    scene.launchArgs = args
+    input = CreateObject("roInput")
+    input.setMessagePort(port)
     while true
         msg = wait(0, port)
         if type(msg) = "roSGScreenEvent" and msg.isScreenClosed() then return
+        if type(msg) = "roInputEvent" and msg.isInput() then scene.launchArgs = msg.getInfo()
     end while
 end sub

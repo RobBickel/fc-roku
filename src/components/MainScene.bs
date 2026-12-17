@@ -5,7 +5,8 @@ sub init()
     m.focusedName = m.top.findNode("focusedName")
     m.synopsis = m.top.findNode("synopsis")
 
-    m.rails.content = buildCatalog(ParseJson(ReadAsciiFile("pkg:/data/home.json")))
+    m.catalog = ParseJson(ReadAsciiFile("pkg:/data/home.json"))
+    m.rails.content = buildCatalog(m.catalog)
     m.rails.observeField("rowItemFocused", "onTileFocused")
     m.rails.observeField("rowItemSelected", "onTileSelected")
     m.player.observeField("closed", "onPlayerClosed")
@@ -43,9 +44,26 @@ sub onTileFocused()
 end sub
 
 sub onTileSelected()
+    play(focusedItem(m.rails.rowItemSelected))
+end sub
+
+sub play(item as object)
     m.home.visible = false
     m.player.visible = true
-    m.player.content = focusedItem(m.rails.rowItemSelected)
+    m.player.content = item
+end sub
+
+' Deep link (contentId + mediaType). Unknown ids just leave home showing; Back from playback returns to home.
+sub onLaunchArgs()
+    t = resolveLaunch(m.top.launchArgs, m.catalog, CreateObject("roAppInfo").IsDev())
+    if t = invalid then return
+    print "[launch] deep link " + t.id + " (" + t.format + ") " + t.url
+    item = CreateObject("roSGNode", "ContentNode")
+    item.id = t.id
+    item.title = t.name
+    item.url = t.url
+    item.streamFormat = t.format
+    play(item)
 end sub
 
 sub onPlayerClosed()
