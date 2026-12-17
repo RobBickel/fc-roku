@@ -19,7 +19,10 @@ jobs:
       # 1. Lint / static analysis (BrighterScript compiler diagnostics fail the build)
       - run: npm run lint
         working-directory: fc-roku
-      # 2. Unit tests compile (Rooibos runs on a Roku; there is no Roku runtime for Linux CI)
+      # 2a. Unit tests for the build tooling (catalog adaptation)
+      - run: npm test
+        working-directory: fc-roku
+      # 2b. Rooibos unit tests compile (Rooibos runs on a Roku; there is no Roku runtime for Linux CI)
       - run: npm run build:test
         working-directory: fc-roku
       # 3. Contract: no HTTP served by this repo. 4. E2E: on-device only (scripts/e2e.mjs), see TESTING.md.

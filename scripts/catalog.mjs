@@ -1,0 +1,18 @@
+// Adapts the shared catalog fixture for the Roku package.
+// - Local dev-server URLs (localhost / 127.0.0.1) are rewritten to the build machine's LAN address, because
+//   "localhost" on the TV is the TV.
+// - Titles whose DRM scheme Roku has no CDM for (ClearKey) are left out; Roku plays Widevine and PlayReady.
+const ROKU_DRM = new Set(["widevine", "playready"]);
+const LOCAL = /^(https?:\/\/)(localhost|127\.0\.0\.1)(?=[:/])/;
+
+export function forRoku(home, { devHost }) {
+  const rails = home.rails
+    .map((rail) => ({
+      ...rail,
+      titles: rail.titles
+        .filter((t) => !t.stream.drm || ROKU_DRM.has(t.stream.drm.scheme))
+        .map((t) => ({ ...t, stream: { ...t.stream, url: t.stream.url.replace(LOCAL, `$1${devHost}`) } })),
+    }))
+    .filter((rail) => rail.titles.length > 0);
+  return { ...home, rails };
+}
