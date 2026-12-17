@@ -1,10 +1,11 @@
 // On-device E2E: launch -> home -> OK on the first tile -> first frame -> playhead advances -> Back -> home.
-// Driven only by ECP remote keypresses; asserts on SceneGraph node text and focus from /query/app-ui and on
+// Driven only by ECP remote keypresses (the TV's "Control by mobile apps" must not be Limited); asserts on
+// SceneGraph node text and visibility from the debug server's node dump (port 8080), and on
 // the QoE events the app prints, each validated against fc-contracts qoe-event.schema.json.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import Ajv from "ajv/dist/2020.js";
-import { console8085, ecp, press, sideload, sleep } from "./roku.mjs";
+import { console8085, ecp, nodeHas, press, sgnodes, sideload, sleep } from "./roku.mjs";
 
 const require = createRequire(import.meta.url);
 const schema = JSON.parse(readFileSync(require.resolve("@fire-channel/contracts/schemas/qoe-event.schema.json"), "utf8"));
@@ -27,7 +28,10 @@ async function until(fn, ms, what) {
     await sleep(500);
   }
 }
-const appUi = () => ecp("/query/app-ui");
+const homeShowing = async () => {
+  const t = await sgnodes();
+  return nodeHas(t, "player", "visible", "false") && nodeHas(t, "focusedName", "text", first.name);
+};
 const qoe = (log) => log.lines.filter((l) => l.includes("[qoe] ")).map((l) => JSON.parse(l.slice(l.indexOf("[qoe] ") + 6)));
 const position = async () => Number((await ecp("/query/media-player")).match(/<position>(\d+) ms<\/position>/)?.[1] ?? NaN);
 
@@ -37,7 +41,7 @@ let failed = false;
 try {
   await step("sideload and launch", async () => { await sideload("build/app"); });
   await step(`home shows the first rail with "${first.name}"`, () =>
-    until(async () => { const ui = await appUi(); return ui.includes(`text="${first.name}"`) && /<PlayerView[^>]*visible="false"/.test(ui); }, 20_000, "home rendered"));
+    until(homeShowing, 20_000, "home rendered"));
   await step("OK plays the focused title; first frame arrives", async () => {
     await press("Select");
     const line = await log.waitFor(/\[qoe\] .*"first_frame"/, 30_000, "first_frame");
@@ -53,7 +57,7 @@ try {
   await step("Back ends the session with reason back and returns to home", async () => {
     await press("Back");
     await log.waitFor(/\[qoe\] .*"session_end".*"endReason":"back"|\[qoe\] .*"endReason":"back".*"session_end"/, 10_000, "session_end(back)");
-    await until(async () => /<PlayerView[^>]*visible="false"/.test(await appUi()) && (await appUi()).includes(`text="${first.name}"`), 10_000, "home visible again");
+    await until(homeShowing, 10_000, "home visible again, focus on the same title");
   });
   await step("every QoE event satisfies the shared contract", async () => {
     const events = qoe(log);

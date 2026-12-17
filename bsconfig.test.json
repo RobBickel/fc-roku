@@ -4,7 +4,7 @@
     "stagingDir": "build/test",
     "plugins": ["rooibos-roku"],
     "rooibos": {
-        "isRecordingCodeCoverage": false,
+        "codeCoverage": false,
         "showOnlyFailures": false,
         "catchCrashes": true,
         "lineWidth": 70,
