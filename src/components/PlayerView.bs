@@ -48,6 +48,7 @@ sub onContent()
     drm = content.drmParams
     if drm <> invalid and drmServerBase(drm.licenseServerURL) <> invalid
         m.pending = content
+        m.entitlementClock = CreateObject("roTimespan")
         m.drm = CreateObject("roSGNode", "DrmSession")
         m.drm.licenseUrl = drm.licenseServerURL
         m.drm.titleId = content.id
@@ -67,6 +68,7 @@ end sub
 
 sub onDrmToken()
     if m.pending = invalid then return
+    print "[drm] entitlement " + m.entitlementClock.totalMilliseconds().toStr() + " ms"
     ' A copy for the player: writing the token into the caller's node would re-trigger onContent.
     c = m.pending.clone(false)
     m.pending = invalid
