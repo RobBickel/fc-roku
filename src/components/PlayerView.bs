@@ -7,10 +7,16 @@ sub init()
     m.qoe = invalid
 end sub
 
-' QoE events go to the debug console (port 8085) as `[qoe] {json}`, matching fc-contracts qoe-event.schema.json.
+' QoE events (fc-contracts qoe-event.schema.json) go to fc-qoe-ingest through the QoeSender task, and to the
+' debug console (port 8085) as `[qoe] {json}`.
 class QoeLog
+    private sender
+    function new(sender)
+        m.sender = sender
+    end function
     sub send(e)
         print "[qoe] " + FormatJson(e)
+        if m.sender <> invalid then m.sender.event = e
     end sub
 end class
 
@@ -22,7 +28,7 @@ sub onContent()
         titleId: content.id,
         sessionId: CreateObject("roDeviceInfo").GetRandomUUID(),
         clock: new EpochClock(),
-        sink: new QoeLog()
+        sink: new QoeLog(m.top.sender)
     })
     m.qoe = new RokuVideoQoe(session)
     m.video.content = content

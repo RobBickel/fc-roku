@@ -1,4 +1,5 @@
-// Local stream host for on-device tests. Serves fc-contracts fixtures/streams and build/streams on the LAN:
+// Local stream host for on-device tests. steering:false leaves 8095 to the real fcpack.steering service.
+// Serves fc-contracts fixtures/streams and build/streams on the LAN:
 //   8091 origin, 8093 "cdn-a", 8094 "cdn-b" (same files; the fixture ladder's multi-CDN BaseURLs), 8095 a
 //   DASH content-steering stub. Manifests get localhost rewritten to this machine's LAN address, because
 //   localhost on the TV is the TV. Every request is logged with its port, path, status, bytes and CMCD data.
@@ -25,7 +26,7 @@ export const contentType = (p) => TYPES[path.extname(p)] ?? "application/octet-s
 
 export const lanAddress = () => Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === "IPv4" && !i.internal)?.address;
 
-export function startStreamHost({ devHost = lanAddress(), roots, failPorts = [] } = {}) {
+export function startStreamHost({ devHost = lanAddress(), roots, failPorts = [], steering = true } = {}) {
   const require = createRequire(import.meta.url);
   roots ??= [path.join(path.dirname(require.resolve("@fire-channel/contracts/fixtures/home.json")), "streams"), path.resolve("build/streams")];
   const log = [];
@@ -60,7 +61,7 @@ export function startStreamHost({ devHost = lanAddress(), roots, failPorts = [] 
     if (range) res.setHeader("Content-Range", `bytes ${start}-${end}/${size}`);
     createReadStream(file, { start, end }).pipe(res);
   };
-  const ready = Promise.all([8091, 8093, 8094, 8095].map((port) => new Promise((resolve, reject) => {
+  const ready = Promise.all([8091, 8093, 8094, ...(steering ? [8095] : [])].map((port) => new Promise((resolve, reject) => {
     const s = http.createServer(handler(port));
     s.once("error", reject);
     s.listen(port, "0.0.0.0", () => resolve());

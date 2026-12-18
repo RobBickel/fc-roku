@@ -38,3 +38,12 @@ test("a CDN port can be failed, to test multi-CDN failover", async () => {
     assert.deepEqual(h.log.map((q) => [q.port, q.status]), [[8093, 503], [8094, 200]]);
   } finally { await h.close(); }
 });
+
+test("can leave the steering port to the real fcpack.steering service", async () => {
+  const { startStreamHost } = await import("../scripts/stream-host.mjs");
+  const h = startStreamHost({ devHost: "127.0.0.1", steering: false, roots: [new URL("../src", import.meta.url).pathname] });
+  await h.ready;
+  try {
+    await assert.rejects(fetch("http://127.0.0.1:8095/v1/steer"));
+  } finally { await h.close(); }
+});

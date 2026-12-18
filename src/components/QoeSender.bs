@@ -1,0 +1,43 @@
+sub init()
+    m.top.functionName = "sendLoop"
+end sub
+
+sub sendLoop()
+    port = CreateObject("roMessagePort")
+    m.top.observeField("event", port)
+    batcher = new EventBatcher({})
+    xfer = invalid
+    flushEveryMs = 10000
+    clock = CreateObject("roTimespan")
+    while true
+        msg = wait(1000, port)
+        t = type(msg)
+        flush = false
+        if t = "roSGNodeEvent" and msg.getField() = "event"
+            flush = batcher.push(msg.getData())
+        else if t = "roUrlEvent" and xfer <> invalid and msg.getSourceIdentity() = xfer.getIdentity()
+            code = msg.getResponseCode()
+            if code < 200 or code >= 300 then print "[qoe-sender] POST failed: " + code.toStr() + " " + msg.getFailureReason()
+            batcher.done(code)
+            if code >= 200 and code < 300 then m.top.sent = m.top.sent + 1
+            xfer = invalid
+            flush = batcher.pending() > 0 and clock.totalMilliseconds() >= flushEveryMs
+        end if
+        if clock.totalMilliseconds() >= flushEveryMs then flush = true
+        if flush and xfer = invalid and m.top.url <> ""
+            batch = batcher.take()
+            if batch <> invalid
+                xfer = CreateObject("roUrlTransfer")
+                xfer.setMessagePort(port)
+                xfer.setUrl(m.top.url)
+                xfer.addHeader("Content-Type", "application/json")
+                xfer.retainBodyOnError(true)
+                if not xfer.asyncPostFromString(FormatJson(batch))
+                    batcher.done(-1)
+                    xfer = invalid
+                end if
+            end if
+            clock.mark()
+        end if
+    end while
+end sub

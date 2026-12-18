@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Background task that batches QoE events to fc-qoe-ingest. Set `event` once per event; `url` from data/config.json. -->
+<component name="QoeSender" extends="Task">
+    <interface>
+        <field id="url" type="string" />
+        <field id="event" type="assocarray" alwaysNotify="true" />
+        <field id="sent" type="integer" value="0" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/source/EventBatcher.bs" />
+    <script type="text/brightscript" uri="QoeSender.bs" />
+</component>

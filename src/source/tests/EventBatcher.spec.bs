@@ -1,0 +1,87 @@
+' Same policy as fc-web-core src/sender.ts: batch to fc-qoe-ingest, retry on network/5xx, drop a 4xx batch,
+' and bound the queue (oldest first) so memory never grows while the network is down.
+namespace tests
+
+    @suite("QoE event batching")
+    class EventBatcherTests extends rooibos.BaseTestSuite
+
+        private function ev(n)
+            return { "type": "heartbeat", "n": n }
+        end function
+
+        private function ns(batch)
+            out = []
+            for each e in batch
+                out.push(e.n)
+            end for
+            return out
+        end function
+
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        @describe("EventBatcher")
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+        @it("asks for a flush once maxBatch events are queued")
+        function _()
+            b = new EventBatcher({ maxBatch: 3 })
+            m.assertFalse(b.push(m.ev(1)))
+            m.assertFalse(b.push(m.ev(2)))
+            m.assertTrue(b.push(m.ev(3)))
+        end function
+
+        @it("asks for an immediate flush when a session ends")
+        function _()
+            b = new EventBatcher({ maxBatch: 50 })
+            m.assertTrue(b.push({ "type": "session_end", "n": 1 }))
+        end function
+
+        @it("takes at most 500 events per POST, oldest first, and nothing while a POST is in flight")
+        function _()
+            b = new EventBatcher({ maxBatch: 1000, maxQueue: 2000 })
+            for i = 1 to 600
+                b.push(m.ev(i))
+            end for
+            batch = b.take()
+            m.assertEqual(batch.count(), 500)
+            m.assertEqual(batch[0].n, 1)
+            m.assertInvalid(b.take())
+            b.done(202)
+            m.assertEqual(b.take().count(), 100)
+        end function
+
+        @it("puts a batch back, in order, after a network error or 5xx")
+        function _()
+            b = new EventBatcher({})
+            b.push(m.ev(1)) : b.push(m.ev(2))
+            b.take()
+            b.push(m.ev(3))
+            b.done(503)
+            m.assertEqual(m.ns(b.take()), [1, 2, 3])
+            b.done(-1) ' roUrlTransfer reports connection failures as negative codes
+            m.assertEqual(m.ns(b.take()), [1, 2, 3])
+        end function
+
+        @it("drops a batch the server rejected as bad (4xx) instead of retrying it forever")
+        function _()
+            b = new EventBatcher({})
+            b.push(m.ev(1))
+            b.take()
+            b.done(400)
+            m.assertInvalid(b.take())
+        end function
+
+        @it("keeps only the newest maxQueue events while the network is down")
+        function _()
+            b = new EventBatcher({ maxBatch: 100, maxQueue: 3 })
+            for i = 1 to 5
+                b.push(m.ev(i))
+            end for
+            m.assertEqual(m.ns(b.take()), [3, 4, 5])
+            b.push(m.ev(6))
+            b.done(-1)
+            m.assertEqual(m.ns(b.take()), [4, 5, 6])
+        end function
+
+    end class
+
+end namespace

@@ -6,6 +6,11 @@ sub init()
     m.synopsis = m.top.findNode("synopsis")
 
     m.catalog = ParseJson(ReadAsciiFile("pkg:/data/home.json"))
+    config = ParseJson(ReadAsciiFile("pkg:/data/config.json"))
+    m.sender = CreateObject("roSGNode", "QoeSender")
+    if config <> invalid and config.qoeUrl <> invalid then m.sender.url = config.qoeUrl
+    m.sender.control = "run"
+    m.player.sender = m.sender
     m.rails.content = buildCatalog(m.catalog)
     m.rails.observeField("rowItemFocused", "onTileFocused")
     m.rails.observeField("rowItemSelected", "onTileSelected")

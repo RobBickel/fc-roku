@@ -1,0 +1,58 @@
+' QoE event batching for fc-qoe-ingest (POST /v1/events), the same policy as fc-web-core src/sender.ts:
+' - push() returns true when a flush is due: maxBatch queued, or a session just ended.
+' - take() hands out at most 500 events (the API limit), oldest first, and nothing while a POST is in flight.
+' - done(code): 2xx/3xx -> sent; 4xx -> the batch itself is bad, drop it; network error (< 0) or 5xx -> requeue in front.
+' - The queue keeps only the newest maxQueue events, so memory stays bounded while the network is down.
+class EventBatcher
+
+    private queue = []
+    private inFlight = invalid
+    private maxBatch = 50
+    private maxQueue = 1000
+
+    function new(opts as object)
+        if opts.maxBatch <> invalid then m.maxBatch = opts.maxBatch
+        if opts.maxQueue <> invalid then m.maxQueue = opts.maxQueue
+    end function
+
+    function push(e as object) as boolean
+        m.queue.push(e)
+        m.trim()
+        return m.queue.count() >= m.maxBatch or e.type = "session_end"
+    end function
+
+    function take() as dynamic
+        if m.inFlight <> invalid or m.queue.count() = 0 then return invalid
+        n = m.queue.count()
+        if n > 500 then n = 500
+        batch = []
+        for i = 0 to n - 1
+            batch.push(m.queue.shift())
+        end for
+        m.inFlight = batch
+        return batch
+    end function
+
+    sub done(code as integer)
+        batch = m.inFlight
+        m.inFlight = invalid
+        if batch = invalid then return
+        if code < 0 or code >= 500
+            rest = m.queue
+            m.queue = batch
+            m.queue.append(rest)
+            m.trim()
+        end if
+    end sub
+
+    function pending() as integer
+        return m.queue.count()
+    end function
+
+    private sub trim()
+        while m.queue.count() > m.maxQueue
+            m.queue.shift()
+        end while
+    end sub
+
+end class
