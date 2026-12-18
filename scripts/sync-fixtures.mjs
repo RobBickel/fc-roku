@@ -13,6 +13,8 @@ mkdirSync("src/data", { recursive: true });
 writeFileSync("src/data/home.json", JSON.stringify(forRoku(home, { devHost }), null, 2));
 // Where the app sends QoE events (fc-qoe-ingest). FC_QOE_URL overrides; default is the ingest dev server on this machine.
 const qoeUrl = process.env.FC_QOE_URL ?? `http://${devHost}:8092/v1/events`;
-writeFileSync("src/data/config.json", JSON.stringify({ qoeUrl }, null, 2));
+// DRM renewals every 5 min (half the 10-min lease); FC_DRM_RENEW_SEC shortens it for on-device tests.
+const drmRenewSec = Number(process.env.FC_DRM_RENEW_SEC ?? 300);
+writeFileSync("src/data/config.json", JSON.stringify({ qoeUrl, drmRenewSec }, null, 2));
 console.log(`QoE events -> ${qoeUrl}`);
 console.log(`synced src/data/home.json from @fire-channel/contracts (local dev servers -> ${devHost})`);

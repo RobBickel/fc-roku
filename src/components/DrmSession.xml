@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One protected playback session with fc-drm-server: entitlement (dev endpoint), then renew/release reports. -->
+<component name="DrmSession" extends="Task">
+    <interface>
+        <field id="licenseUrl" type="string" />
+        <field id="titleId" type="string" />
+        <field id="sessionId" type="string" />
+        <field id="token" type="string" />
+        <field id="failed" type="string" alwaysNotify="true" />
+        <field id="report" type="assocarray" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/source/Drm.bs" />
+    <script type="text/brightscript" uri="DrmSession.bs" />
+</component>

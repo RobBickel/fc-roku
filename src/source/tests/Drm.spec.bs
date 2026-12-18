@@ -1,0 +1,47 @@
+' fc-drm-server client logic (same flow as fc-web-core src/license.ts): entitlement first, then the player fetches the
+' license with the token in the license URL, renew every 5 min with played seconds, release on exit.
+namespace tests
+
+    @suite("DRM session helpers")
+    class DrmTests extends rooibos.BaseTestSuite
+
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        @describe("license URLs")
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+        @it("finds the fc-drm-server base from a license URL")
+        function _()
+            m.assertEqual(drmServerBase("http://10.0.0.2:8090/v1/license/widevine"), "http://10.0.0.2:8090")
+        end function
+
+        @it("a third-party license URL is not ours, so no entitlement flow")
+        function _()
+            m.assertInvalid(drmServerBase("https://cwip-shaka-proxy.appspot.com/no_auth"))
+        end function
+
+        @it("adds the token as a query parameter, URL-encoded")
+        function _()
+            m.assertEqual(withToken("http://h:8090/v1/license/widevine", "a.b-c_d"), "http://h:8090/v1/license/widevine?token=a.b-c_d")
+            m.assertEqual(withToken("http://h/v1/license/widevine?x=1", "t+/="), "http://h/v1/license/widevine?x=1&token=t%2B%2F%3D")
+        end function
+
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        @describe("usage reports")
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+        @it("a renewal reports played seconds (3 decimals), the playhead and engagement")
+        function _()
+            r = usageReport(12.34567, 40.5, "active", invalid)
+            m.assertEqual(r, { "playedSec": 12.346, "positionSec": 40.5, "engagement": "active" })
+        end function
+
+        @it("a release also carries the end reason")
+        function _()
+            r = usageReport(3, 50, "passive", "back")
+            m.assertEqual(r.endReason, "back")
+            m.assertEqual(FormatJson(r).instr(chr(34) + "endReason" + chr(34)) >= 0, true)
+        end function
+
+    end class
+
+end namespace

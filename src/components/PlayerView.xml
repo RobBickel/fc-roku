@@ -5,11 +5,14 @@
         <field id="content" type="node" onChange="onContent" />
         <field id="closed" type="boolean" alwaysNotify="true" />
         <field id="sender" type="node" />
+        <field id="renewSec" type="integer" value="300" />
     </interface>
     <script type="text/brightscript" uri="pkg:/source/QoeSession.bs" />
+    <script type="text/brightscript" uri="pkg:/source/Drm.bs" />
     <script type="text/brightscript" uri="PlayerView.bs" />
     <children>
         <Video id="video" width="1920" height="1080" enableUI="true" />
         <Timer id="heartbeat" duration="30" repeat="true" />
+        <Timer id="renew" repeat="true" />
     </children>
 </component>

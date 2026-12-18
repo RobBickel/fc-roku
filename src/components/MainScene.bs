@@ -11,6 +11,7 @@ sub init()
     if config <> invalid and config.qoeUrl <> invalid then m.sender.url = config.qoeUrl
     m.sender.control = "run"
     m.player.sender = m.sender
+    if config <> invalid and config.drmRenewSec <> invalid then m.player.renewSec = config.drmRenewSec
     m.rails.content = buildCatalog(m.catalog)
     m.rails.observeField("rowItemFocused", "onTileFocused")
     m.rails.observeField("rowItemSelected", "onTileSelected")

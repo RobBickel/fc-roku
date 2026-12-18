@@ -1,0 +1,37 @@
+' fc-drm-server client helpers (fc-web-core src/license.ts on the web). Pure, so they're unit tested.
+
+' "http://h:8090/v1/license/widevine" -> "http://h:8090"; invalid for a license server that isn't ours.
+function drmServerBase(licenseUrl as dynamic) as dynamic
+    if licenseUrl = invalid then return invalid
+    i = licenseUrl.instr("/v1/license/")
+    if i < 0 then return invalid
+    return licenseUrl.left(i)
+end function
+
+' The entitlement token goes in the license URL: Roku sends content headers to the CDN with every segment request.
+function withToken(licenseUrl as string, token as string) as string
+    sep = "?"
+    if licenseUrl.instr("?") >= 0 then sep = "&"
+    return licenseUrl + sep + "token=" + urlEncode(token)
+end function
+
+function urlEncode(s as string) as string
+    out = ""
+    for i = 1 to len(s)
+        c = mid(s, i, 1)
+        a = asc(c)
+        if (a >= 48 and a <= 57) or (a >= 65 and a <= 90) or (a >= 97 and a <= 122) or c = "-" or c = "." or c = "_" or c = "~"
+            out = out + c
+        else
+            out = out + "%" + ucase(StrI(a, 16))
+        end if
+    end for
+    return out
+end function
+
+' Renewal / release body (fc-contracts drm.yaml UsageReport). endReason only on release.
+function usageReport(playedSec as float, positionSec as float, engagement as string, endReason as dynamic) as object
+    r = { "playedSec": int(playedSec * 1000 + 0.5) / 1000, "positionSec": positionSec, "engagement": engagement }
+    if endReason <> invalid then r["endReason"] = endReason
+    return r
+end function

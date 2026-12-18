@@ -38,6 +38,13 @@ const cases = [
   ...home.rails.flatMap((r) => r.titles).map((t) => ({
     id: t.id, local: t.stream.url.startsWith(host.origin), params: { contentId: t.id, mediaType: "movie" }, playSec: 15,
   })),
+  // Widevine through fc-drm-server (entitlement, lease, renew, release), license from Google's test proxy. Runs when
+  // the DRM server answers on this machine.
+  ...(await fetch(`http://${host.devHost}:8090/health`).then((r) => r.ok, () => false)
+    ? [{ id: "angel-one-widevine", label: "widevine-via-fc-drm-server", local: false, drmServer: true, playSec: 25, params: {
+        contentId: "angel-one-widevine", mediaType: "movie", streamUrl: "https://storage.googleapis.com/shaka-demo-assets/angel-one-widevine/dash.mpd",
+        streamFormat: "dash", drm: "widevine", licenseUrl: `http://${host.devHost}:8090/v1/license/widevine` } }]
+    : []),
   // Multi-CDN failover (architecture §1.3): cdn-a answers 503, so segments must come from cdn-b.
   ...home.rails.flatMap((r) => r.titles).filter((t) => t.id === "frog-prince-ladder").map((t) => ({
     id: t.id, label: "cdn-a-down", local: true, failPorts: [8093], params: { contentId: t.id, mediaType: "movie" }, playSec: 15,
@@ -93,8 +100,10 @@ for (const c of cases) {
   const ev = events(mark).filter((e) => e.sessionId === sid);
   const end = ev.find((e) => e.type === "session_end");
   const segs = host.log.slice(hostMark).filter((q) => /\.(m4s|ts)$/.test(q.path));
+  const starts = events(mark).filter((e) => e.type === "session_start" && e.titleId === c.id).length;
   Object.assign(r, {
-    result: first?.type === "first_frame" ? (end?.endReason === "error" ? "error after start" : "played") : (ev.find((e) => e.type === "error") ? "error" : "no first frame"),
+    sessionStarts: starts,
+    result: starts > 1 ? `restarted (${starts} sessions)` : first?.type === "first_frame" ? (end?.endReason === "error" ? "error after start" : "played") : (ev.find((e) => e.type === "error") ? "error" : "no first frame"),
     ttffMs: ev.find((e) => e.type === "first_frame")?.startupMs ?? null,
     rebuffers: ev.filter((e) => e.type === "rebuffer_start").length,
     bitratesKbps: ev.filter((e) => e.type === "bitrate_change").map((e) => e.bitrateKbps),
@@ -127,4 +136,4 @@ mkdirSync("reports", { recursive: true });
 writeFileSync("reports/streams.json", JSON.stringify({ device: process.env.ROKU_HOST ?? "192.168.68.57", at: new Date().toISOString(), steering: realSteering ? "fcpack.steering" : "stub", ingest, results }, null, 2));
 writeFileSync("reports/streams-console.log", log.lines.join("\n"));
 const ingestOk = ingest.unreachable || ingest.after - ingest.before >= sessionsSent;
-process.exit(results.filter((r) => r.local).every((r) => r.result === "played") && ingestOk ? 0 : 1);
+process.exit(results.filter((r) => r.local || r.drmServer).every((r) => r.result === "played") && ingestOk ? 0 : 1);

@@ -4,7 +4,11 @@ sub init()
     m.video.observeField("streamingSegment", "onSegment")
     m.heartbeat = m.top.findNode("heartbeat")
     m.heartbeat.observeField("fire", "onHeartbeat")
+    m.renew = m.top.findNode("renew")
+    m.renew.observeField("fire", "onRenew")
     m.qoe = invalid
+    m.drm = invalid
+    m.current = invalid
 end sub
 
 ' QoE events (fc-contracts qoe-event.schema.json) go to fc-qoe-ingest through the QoeSender task, and to the
@@ -23,7 +27,13 @@ end class
 sub onContent()
     content = m.top.content
     if content = invalid then return
-    if m.qoe <> invalid then m.qoe.endSession("title_change", m.video.position)
+    ' SceneGraph re-notifies a node field when a field ON that node changes; only a new title starts a session.
+    if m.current <> invalid and m.current.isSameNode(content) then return
+    m.current = content
+    if m.qoe <> invalid
+        m.qoe.endSession("title_change", m.video.position)
+        releaseDrm("title_change")
+    end if
     session = new QoeSession({
         titleId: content.id,
         sessionId: CreateObject("roDeviceInfo").GetRandomUUID(),
@@ -31,11 +41,67 @@ sub onContent()
         sink: new QoeLog(m.top.sender)
     })
     m.qoe = new RokuVideoQoe(session)
-    m.video.content = content
     m.qoe.playRequested()
-    m.video.control = "play"
     m.video.setFocus(true)
     m.heartbeat.control = "start"
+    ' Protected titles on our license server: entitlement first. Its time counts toward TTFF, as on webOS.
+    drm = content.drmParams
+    if drm <> invalid and drmServerBase(drm.licenseServerURL) <> invalid
+        m.pending = content
+        m.drm = CreateObject("roSGNode", "DrmSession")
+        m.drm.licenseUrl = drm.licenseServerURL
+        m.drm.titleId = content.id
+        m.drm.sessionId = session.sessionId
+        m.drm.observeField("token", "onDrmToken")
+        m.drm.observeField("failed", "onDrmFailed")
+        m.drm.control = "run"
+    else
+        startVideo(content)
+    end if
+end sub
+
+sub startVideo(content as object)
+    m.video.content = content
+    m.video.control = "play"
+end sub
+
+sub onDrmToken()
+    if m.pending = invalid then return
+    ' A copy for the player: writing the token into the caller's node would re-trigger onContent.
+    c = m.pending.clone(false)
+    m.pending = invalid
+    d = c.drmParams
+    c.drmParams = { keySystem: d.keySystem, licenseServerURL: withToken(d.licenseServerURL, m.drm.token) }
+    m.renew.duration = m.top.renewSec
+    m.renew.control = "start"
+    startVideo(c)
+end sub
+
+sub onDrmFailed()
+    if m.qoe = invalid then return
+    code = m.drm.failed
+    print "[drm] " + code
+    m.qoe.error(code)
+    if code.left(12) = "ENTITLEMENT_"
+        m.qoe.endSession("error", 0)
+        close("error")
+    end if
+end sub
+
+sub onRenew()
+    if m.drm <> invalid and m.qoe <> invalid
+        m.drm.report = { kind: "renew", body: usageReport(m.qoe.drainPlayedSec(), m.video.position, m.qoe.getEngagement(), invalid) }
+    end if
+end sub
+
+sub releaseDrm(endReason as string)
+    m.renew.control = "stop"
+    if m.drm <> invalid and m.drm.token <> "" and m.qoe <> invalid
+        m.drm.report = { kind: "release", body: usageReport(m.qoe.drainPlayedSec(), m.video.position, m.qoe.getEngagement(), endReason) }
+    end if
+    m.drm = invalid
+    m.current = invalid
+    m.pending = invalid
 end sub
 
 sub onState()
@@ -44,10 +110,10 @@ sub onState()
     if state = "error"
         print "[player] error " + m.video.errorCode.toStr() + ": " + m.video.errorMsg + " | " + m.video.errorStr + " | " + FormatJson(m.video.errorInfo)
         m.qoe.onError(m.video.errorCode, m.video.errorMsg, m.video.position)
-        close()
+        close("error")
     else
         m.qoe.onState(state, m.video.position)
-        if state = "finished" then close()
+        if state = "finished" then close("completed")
     end if
 end sub
 
@@ -62,11 +128,13 @@ sub onHeartbeat()
     if m.qoe <> invalid then m.qoe.heartbeat(m.video.position)
 end sub
 
-sub close()
+sub close(endReason as string)
+    releaseDrm(endReason)
     m.heartbeat.control = "stop"
     m.video.control = "stop"
     m.video.content = invalid
     m.qoe = invalid
+    m.current = invalid
     m.top.closed = true
 end sub
 
@@ -75,7 +143,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
     m.qoe.input()
     if key = "back"
         m.qoe.endSession("back", m.video.position)
-        close()
+        close("back")
         return true
     end if
     return false

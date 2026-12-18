@@ -1,0 +1,44 @@
+sub init()
+    m.top.functionName = "session"
+end sub
+
+function post(url as string, body as object, token as dynamic) as object
+    x = CreateObject("roUrlTransfer")
+    x.setUrl(url)
+    x.addHeader("Content-Type", "application/json")
+    if token <> invalid then x.addHeader("Authorization", "Bearer " + token)
+    x.retainBodyOnError(true)
+    port = CreateObject("roMessagePort")
+    x.setMessagePort(port)
+    if not x.asyncPostFromString(FormatJson(body)) then return { code: -1, body: "" }
+    msg = wait(10000, port)
+    if type(msg) <> "roUrlEvent" then
+        x.asyncCancel()
+        return { code: -28, body: "" }
+    end if
+    return { code: msg.getResponseCode(), body: msg.getString() }
+end function
+
+sub session()
+    base = drmServerBase(m.top.licenseUrl)
+    ' DEV ONLY: fc-drm-server's /dev/v1/entitlements stands in for the entitlement service.
+    r = post(base + "/dev/v1/entitlements", { "titleId": m.top.titleId, "sessionId": m.top.sessionId }, invalid)
+    parsed = ParseJson(r.body)
+    if r.code <> 200 or parsed = invalid or parsed.token = invalid
+        m.top.failed = "ENTITLEMENT_" + r.code.toStr()
+        return
+    end if
+    token = parsed.token
+    m.top.token = token
+    port = CreateObject("roMessagePort")
+    m.top.observeField("report", port)
+    while true
+        msg = wait(0, port)
+        if type(msg) = "roSGNodeEvent"
+            rep = msg.getData()
+            res = post(base + "/v1/license/" + rep.kind, rep.body, token)
+            if rep.kind = "release" then return
+            if res.code <> 200 then m.top.failed = "LICENSE_RENEW_" + res.code.toStr()
+        end if
+    end while
+end sub
