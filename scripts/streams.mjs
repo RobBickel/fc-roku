@@ -41,7 +41,12 @@ const cases = [
   // Widevine through fc-drm-server (entitlement, lease, renew, release), license from Google's test proxy. Runs when
   // the DRM server answers on this machine.
   ...(await fetch(`http://${host.devHost}:8090/health`).then((r) => r.ok, () => false)
-    ? [{ id: "angel-one-widevine", label: "widevine-via-fc-drm-server", local: false, drmServer: true, playSec: 25, params: {
+    ? [
+      // Our own clip, encrypted with a key from Google's Widevine test key server (fc-drm-server scripts/widevine.py).
+      ...(existsSync("build/streams/wv-test/manifest.mpd") ? [{ ...local("fc-widevine-test", "/wv-test/manifest.mpd", "dash", 20), drmServer: true,
+        params: { contentId: "fc-widevine-test", mediaType: "movie", streamUrl: `${host.origin}/wv-test/manifest.mpd`, streamFormat: "dash",
+          drm: "widevine", licenseUrl: `http://${host.devHost}:8090/v1/license/widevine` } }] : []),
+      { id: "angel-one-widevine", label: "widevine-via-fc-drm-server", local: false, drmServer: true, playSec: 25, params: {
         contentId: "angel-one-widevine", mediaType: "movie", streamUrl: "https://storage.googleapis.com/shaka-demo-assets/angel-one-widevine/dash.mpd",
         streamFormat: "dash", drm: "widevine", licenseUrl: `http://${host.devHost}:8090/v1/license/widevine` } }]
     : []),
