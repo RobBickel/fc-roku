@@ -1,0 +1,27 @@
+' Home screen helpers (pure, unit tested).
+
+' Catalog artwork paths are relative to the catalog; the app bundles both under pkg:/data/.
+function artworkUri(path as dynamic) as string
+    if path = invalid or path = "" then return ""
+    if path.instr("://") >= 0 then return path
+    return "pkg:/data/" + path
+end function
+
+' Whole minutes, or seconds for clips under a minute (a 4 s clip read "0 min").
+function durationLabel(sec as integer) as string
+    if sec < 60 then return sec.toStr() + " s"
+    return (sec \ 60).toStr() + " min"
+end function
+
+function metaLine(year as integer, durationSec as integer, format as string) as string
+    sep = "  " + chr(183) + "  "
+    return year.toStr() + sep + durationLabel(durationSec) + sep + ucase(format)
+end function
+
+' Hover previews start a fifth of the way in (past black frames and opening titles), at most 3 min in; short clips from 0.
+function previewStartSec(durationSec as integer) as integer
+    if durationSec < 90 then return 0
+    s = int(durationSec * 0.2)
+    if s > 180 then s = 180
+    return s
+end function

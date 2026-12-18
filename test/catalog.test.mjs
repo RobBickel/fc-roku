@@ -37,3 +37,12 @@ test("does not modify the input", () => {
   forRoku(home, { devHost: "h" });
   assert.deepEqual(home, copy);
 });
+
+test("artwork paths of the titles kept, so the build bundles exactly those images", async () => {
+  const { artworkPaths } = await import("../scripts/catalog.mjs");
+  const h = { rails: [{ id: "a", name: "A", titles: [
+    { id: "x", stream: { url: "https://c/x.m3u8", format: "hls" }, artwork: { thumbnail: "artwork/x/thumb.jpg", backdrop: "artwork/x/backdrop.jpg" } },
+    { id: "y", stream: { url: "https://c/y.m3u8", format: "hls" } },
+  ] }] };
+  assert.deepEqual(artworkPaths(forRoku(h, { devHost: "h" })), ["artwork/x/thumb.jpg", "artwork/x/backdrop.jpg"]);
+});

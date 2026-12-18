@@ -16,3 +16,8 @@ export function forRoku(home, { devHost }) {
     .filter((rail) => rail.titles.length > 0);
   return { ...home, rails };
 }
+
+/** Catalog-relative image paths the app must bundle (pkg:/data/<path>). */
+export function artworkPaths(home) {
+  return home.rails.flatMap((r) => r.titles).flatMap((t) => (t.artwork ? [t.artwork.thumbnail, t.artwork.backdrop] : []));
+}

@@ -1,18 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A catalog tile. The name label is the text Audio Guide reads and the E2E test finds. -->
+<!-- A rail tile: the title's 16:9 thumbnail over its accent colour (shown while the image loads or if it fails).
+     Unfocused tiles are dimmed slightly so the focused one reads first. The hero names the focused title. -->
 <component name="TitleTile" extends="Group">
     <interface>
         <field id="itemContent" type="node" onChange="onContent" />
+        <field id="focusPercent" type="float" onChange="onFocus" />
+        <field id="rowListHasFocus" type="boolean" onChange="onFocus" />
     </interface>
     <script type="text/brightscript" uri="TitleTile.bs" />
     <children>
-        <Rectangle id="card" width="420" height="236" color="0x222228FF" />
-        <Rectangle id="shade" width="420" height="110" translation="[0,126]" color="0x00000080" />
-        <Label id="name" translation="[24,140]" width="372" color="0xFFFFFFFF">
-            <Font role="font" uri="font:BoldSystemFontFile" size="30" />
-        </Label>
-        <Label id="meta" translation="[24,186]" width="372" color="0xD0D0D8FF">
-            <Font role="font" uri="font:SystemFontFile" size="22" />
-        </Label>
+        <Rectangle id="placeholder" width="384" height="216" color="0x222228FF" />
+        <Poster id="thumb" width="384" height="216" loadDisplayMode="scaleToFill" />
+        <Rectangle id="dim" width="384" height="216" color="0x0B0B0F" opacity="0.35" />
     </children>
 </component>

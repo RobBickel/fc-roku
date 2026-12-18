@@ -83,6 +83,7 @@ sub onDrmFailed()
     print "[drm] " + code
     m.qoe.error(code)
     if code.left(12) = "ENTITLEMENT_"
+        m.top.failure = "Couldn't get access to " + m.top.content.title + ". Try again in a moment."
         m.qoe.endSession("error", 0)
         close("error")
     end if
@@ -110,6 +111,7 @@ sub onState()
     if state = "error"
         print "[player] error " + m.video.errorCode.toStr() + ": " + m.video.errorMsg + " | " + m.video.errorStr + " | " + FormatJson(m.video.errorInfo)
         m.qoe.onError(m.video.errorCode, m.video.errorMsg, m.video.position)
+        m.top.failure = "Couldn't play " + m.top.content.title + ". (Error " + m.video.errorCode.toStr() + ")"
         close("error")
     else
         m.qoe.onState(state, m.video.position)

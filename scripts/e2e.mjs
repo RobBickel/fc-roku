@@ -39,12 +39,27 @@ const log = console8085();
 await log.ready;
 let failed = false;
 try {
-  await step("sideload and launch", async () => { await sideload("build/app"); });
+  let launchMark = 0;
+  await step("sideload and launch", async () => { launchMark = log.lines.length; await sideload("build/app"); });
   await step(`home shows the first rail with "${first.name}"`, () =>
     until(homeShowing, 20_000, "home rendered"));
-  await step("OK plays the focused title; first frame arrives", async () => {
+  await step("the hero shows the focused title's backdrop", async () => {
+    const want = `pkg:/data/${first.artwork.backdrop}`;
+    await until(async () => nodeHas(await sgnodes(), "backdrop", "uri", want), 10_000, `backdrop ${want}`);
+    return want;
+  });
+  await step("resting on the tile starts a muted preview in the hero", async () => {
+    // Only output from this launch: the console replays recent lines from earlier runs on connect.
+    await until(async () => log.lines.slice(launchMark).some((l) => l.includes(`[preview] playing ${first.id}`)), 15_000, "preview playing");
+  });
+  await step("OK stops the preview, then plays the title; first frame arrives", async () => {
+    const mark = log.lines.length;
     await press("Select");
     const line = await log.waitFor(/\[qoe\] .*"first_frame"/, 30_000, "first_frame");
+    const after = log.lines.slice(mark);
+    const stopped = after.findIndex((l) => l.includes("[preview] stopped"));
+    const started = after.findIndex((l) => l.includes('"first_frame"'));
+    if (stopped < 0 || stopped > started) throw new Error("preview was not stopped before the title's first frame");
     return `TTFF ${JSON.parse(line.slice(line.indexOf("{"))).startupMs} ms`;
   });
   await step("playhead advances", async () => {

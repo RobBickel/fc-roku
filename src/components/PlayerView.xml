@@ -6,6 +6,7 @@
         <field id="closed" type="boolean" alwaysNotify="true" />
         <field id="sender" type="node" />
         <field id="renewSec" type="integer" value="300" />
+        <field id="failure" type="string" alwaysNotify="true" />
     </interface>
     <script type="text/brightscript" uri="pkg:/source/QoeSession.bs" />
     <script type="text/brightscript" uri="pkg:/source/Drm.bs" />

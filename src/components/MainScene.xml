@@ -1,38 +1,70 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Home: one RowList rail per catalog rail (fc-contracts fixtures/home.json), D-pad native to RowList. -->
+<!-- Home: a full-bleed hero for the focused title (backdrop, then a muted preview after a short dwell) over two
+     rails of 16:9 thumbnails. Catalog: fc-contracts fixtures/home.json. -->
 <component name="MainScene" extends="Scene">
     <interface>
         <field id="launchArgs" type="assocarray" alwaysNotify="true" onChange="onLaunchArgs" />
     </interface>
     <script type="text/brightscript" uri="pkg:/source/DeepLink.bs" />
+    <script type="text/brightscript" uri="pkg:/source/Home.bs" />
     <script type="text/brightscript" uri="MainScene.bs" />
     <children>
         <Rectangle id="bg" color="0x0B0B0FFF" width="1920" height="1080" />
         <Group id="home">
-            <Label id="brand" text="fire_channel" translation="[96,56]" color="0xFF6A2BFF">
-                <Font role="font" uri="font:BoldSystemFontFile" size="44" />
+            <Poster id="backdrop" width="1920" height="1080" loadDisplayMode="scaleToFill" loadSync="false" />
+            <Video id="preview" width="1920" height="1080" enableUI="false" opacity="0" />
+            <Poster uri="pkg:/images/scrim_left.png" width="1920" height="1080" />
+            <Poster uri="pkg:/images/scrim_bottom.png" width="1920" height="1080" />
+
+            <Label id="brand" text="fire_channel" translation="[96,52]" color="0xFF6A2BFF">
+                <Font role="font" uri="font:BoldSystemFontFile" size="28" />
             </Label>
-            <Label id="focusedName" translation="[96,128]" width="1500" color="0xFFFFFFFF">
-                <Font role="font" uri="font:BoldSystemFontFile" size="36" />
-            </Label>
-            <Label id="synopsis" translation="[96,180]" width="1500" height="80" wrap="true" maxLines="2" color="0xB0B0B8FF">
-                <Font role="font" uri="font:SystemFontFile" size="26" />
-            </Label>
+            <Group id="heroText" translation="[96,214]">
+                <Label id="focusedName" width="1000" color="0xFFFFFFFF">
+                    <Font role="font" uri="font:BoldSystemFontFile" size="52" />
+                </Label>
+                <Label id="meta" translation="[0,78]" color="0xC9C9D2FF">
+                    <Font role="font" uri="font:SystemFontFile" size="22" />
+                </Label>
+                <Label id="synopsis" translation="[0,124]" width="820" wrap="true" maxLines="3" lineSpacing="6" color="0xE2E2E8FF">
+                    <Font role="font" uri="font:SystemFontFile" size="25" />
+                </Label>
+                <Label id="credit" translation="[0,240]" width="820" color="0x8E8E99FF">
+                    <Font role="font" uri="font:SystemFontFile" size="17" />
+                </Label>
+            </Group>
+
             <RowList
                 id="rails"
-                translation="[96,300]"
+                translation="[96,600]"
                 itemComponentName="TitleTile"
-                numRows="3"
-                itemSize="[1824,330]"
-                rowItemSize="[[420,236]]"
-                rowItemSpacing="[[32,0]]"
-                itemSpacing="[0,40]"
+                numRows="2"
+                itemSize="[1824,272]"
+                rowItemSize="[[384,216]]"
+                rowItemSpacing="[[24,0]]"
+                itemSpacing="[0,28]"
                 showRowLabel="[true]"
-                rowLabelColor="0xE0E0E8FF"
-                rowLabelOffset="[[0,16]]"
+                rowLabelColor="0xE6E6ECFF"
+                rowLabelOffset="[[0,12]]"
+                focusBitmapUri="pkg:/images/focus_ring.9.png"
+                drawFocusFeedbackOnTop="true"
                 rowFocusAnimationStyle="floatingFocus"
-                vertFocusAnimationStyle="fixedFocusWrap" />
+                vertFocusAnimationStyle="fixedFocus" />
         </Group>
+
+        <Group id="toast" translation="[1224,52]" visible="false">
+            <Rectangle width="600" height="76" color="0x26262EF2" />
+            <Rectangle width="6" height="76" color="0xFF6A2BFF" />
+            <Label id="toastText" translation="[28,0]" width="552" height="76" vertAlign="center" wrap="true" maxLines="2" color="0xFFFFFFFF">
+                <Font role="font" uri="font:SystemFontFile" size="22" />
+            </Label>
+        </Group>
+        <Timer id="toastTimer" duration="5" />
+        <Timer id="dwell" duration="1.2" />
+        <Animation id="previewFade" duration="0.6" easeFunction="linear">
+            <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[0.0, 1.0]" fieldToInterp="preview.opacity" />
+        </Animation>
+
         <PlayerView id="player" visible="false" />
     </children>
 </component>

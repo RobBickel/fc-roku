@@ -2,8 +2,16 @@ sub init()
     m.home = m.top.findNode("home")
     m.rails = m.top.findNode("rails")
     m.player = m.top.findNode("player")
-    m.focusedName = m.top.findNode("focusedName")
-    m.synopsis = m.top.findNode("synopsis")
+    m.backdrop = m.top.findNode("backdrop")
+    m.preview = m.top.findNode("preview")
+    m.previewFade = m.top.findNode("previewFade")
+    m.dwell = m.top.findNode("dwell")
+    m.toast = m.top.findNode("toast")
+    m.toastTimer = m.top.findNode("toastTimer")
+    m.hero = {
+        name: m.top.findNode("focusedName"), meta: m.top.findNode("meta"),
+        synopsis: m.top.findNode("synopsis"), credit: m.top.findNode("credit")
+    }
 
     m.catalog = ParseJson(ReadAsciiFile("pkg:/data/home.json"))
     config = ParseJson(ReadAsciiFile("pkg:/data/config.json"))
@@ -12,10 +20,20 @@ sub init()
     m.sender.control = "run"
     m.player.sender = m.sender
     if config <> invalid and config.drmRenewSec <> invalid then m.player.renewSec = config.drmRenewSec
+
+    labelFont = CreateObject("roSGNode", "Font")
+    labelFont.uri = "font:BoldSystemFontFile"
+    labelFont.size = 24
+    m.rails.rowLabelFont = labelFont
     m.rails.content = buildCatalog(m.catalog)
     m.rails.observeField("rowItemFocused", "onTileFocused")
     m.rails.observeField("rowItemSelected", "onTileSelected")
     m.player.observeField("closed", "onPlayerClosed")
+    m.player.observeField("failure", "onPlayerFailure")
+    m.dwell.observeField("fire", "onDwell")
+    m.toastTimer.observeField("fire", "onToastTimer")
+    m.preview.mute = true
+    m.preview.observeField("state", "onPreviewState")
     m.rails.setFocus(true)
     m.top.signalBeacon("AppLaunchComplete")
 end sub
@@ -28,10 +46,14 @@ function buildCatalog(home as object) as object
         row.title = rail.name
         for each t in rail.titles
             item = row.createChild("ContentNode")
-            item.addFields({ accent: t.accent, year: t.year, durationSec: t.durationSec })
+            art = t.artwork
+            if art = invalid then art = {}
+            item.addFields({ accent: t.accent, year: t.year, durationSec: t.durationSec, backdrop: artworkUri(art.backdrop), credit: "" })
+            if art.credit <> invalid then item.credit = art.credit
             item.id = t.id
             item.title = t.name
             item.description = t.synopsis
+            item.HDPosterUrl = artworkUri(art.thumbnail)
             item.url = t.stream.url
             item.streamFormat = t.stream.format
         end for
@@ -43,17 +65,59 @@ function focusedItem(rowCol as object) as object
     return m.rails.content.getChild(rowCol[0]).getChild(rowCol[1])
 end function
 
+' Hero: the backdrop and text change at once; a muted preview starts only after the viewer rests on a tile.
 sub onTileFocused()
     item = focusedItem(m.rails.rowItemFocused)
-    m.focusedName.text = item.title
-    m.synopsis.text = item.description
+    stopPreview()
+    m.backdrop.uri = item.backdrop
+    m.hero.name.text = item.title
+    m.hero.meta.text = metaLine(item.year, item.durationSec, item.streamFormat)
+    m.hero.synopsis.text = item.description
+    m.hero.credit.text = item.credit
+    m.dwell.control = "stop"
+    m.dwell.control = "start"
+end sub
+
+sub onDwell()
+    if not m.home.visible then return
+    item = focusedItem(m.rails.rowItemFocused)
+    c = CreateObject("roSGNode", "ContentNode")
+    c.id = item.id
+    c.url = item.url
+    c.streamFormat = item.streamFormat
+    c.PlayStart = previewStartSec(item.durationSec)
+    m.previewId = item.id
+    m.preview.content = c
+    m.preview.control = "play"
+end sub
+
+sub onPreviewState()
+    state = m.preview.state
+    if state = "playing" and m.preview.opacity = 0
+        print "[preview] playing " + m.previewId
+        m.previewFade.control = "start"
+    else if state = "error" or state = "finished"
+        stopPreview()
+    end if
+end sub
+
+sub stopPreview()
+    m.dwell.control = "stop"
+    if m.preview.content = invalid then return
+    m.previewFade.control = "stop"
+    m.preview.control = "stop"
+    m.preview.content = invalid
+    m.preview.opacity = 0
+    print "[preview] stopped"
 end sub
 
 sub onTileSelected()
     play(focusedItem(m.rails.rowItemSelected))
 end sub
 
+' One video decoder at a time: the preview stops before the player starts.
 sub play(item as object)
+    stopPreview()
     m.home.visible = false
     m.player.visible = true
     m.player.content = item
@@ -79,4 +143,16 @@ sub onPlayerClosed()
     m.player.visible = false
     m.home.visible = true
     m.rails.setFocus(true)
+    m.dwell.control = "start"
+end sub
+
+sub onPlayerFailure()
+    m.top.findNode("toastText").text = m.player.failure
+    m.toast.visible = true
+    m.toastTimer.control = "stop"
+    m.toastTimer.control = "start"
+end sub
+
+sub onToastTimer()
+    m.toast.visible = false
 end sub

@@ -1,0 +1,50 @@
+' Home screen helpers: artwork paths, the hero's metadata line, and where a hover preview starts.
+namespace tests
+
+    @suite("Home helpers")
+    class HomeTests extends rooibos.BaseTestSuite
+
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        @describe("artwork")
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+        @it("resolves catalog-relative artwork inside the app package")
+        function _()
+            m.assertEqual(artworkUri("artwork/sintel/thumb.jpg"), "pkg:/data/artwork/sintel/thumb.jpg")
+        end function
+
+        @it("leaves absolute artwork URLs alone, and missing artwork empty")
+        function _()
+            m.assertEqual(artworkUri("https://img.example/x.jpg"), "https://img.example/x.jpg")
+            m.assertEqual(artworkUri(invalid), "")
+        end function
+
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        @describe("hero metadata")
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+        @it("year, duration and format, separated by middle dots")
+        function _()
+            m.assertEqual(metaLine(2010, 888, "dash"), "2010  ·  14 min  ·  DASH")
+            m.assertEqual(metaLine(2026, 4, "dash"), "2026  ·  4 s  ·  DASH")
+        end function
+
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        @describe("hover preview")
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+        @it("starts a fifth of the way in, past opening titles, but no later than 3 minutes")
+        function _()
+            m.assertEqual(previewStartSec(888), 177)
+            m.assertEqual(previewStartSec(7744), 180)
+        end function
+
+        @it("short clips preview from the start")
+        function _()
+            m.assertEqual(previewStartSec(60), 0)
+            m.assertEqual(previewStartSec(4), 0)
+        end function
+
+    end class
+
+end namespace
