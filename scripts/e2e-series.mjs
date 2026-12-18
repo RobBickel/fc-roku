@@ -30,8 +30,13 @@ const ep = (s, n, name, stream, extra = {}) => ({ ...base, id: `e2e-shorts-s${s}
 await publish({ ...base, id: "e2e-shorts", name: "E2E Shorts", synopsis: "Test series for the on-device series E2E.", type: "series", genres: ["Test"], artwork: art("angel-one-hls") });
 await publish(ep(1, 1, "First", hls)); await publish(ep(1, 2, "Second", dash)); await publish(ep(2, 1, "Next Season", hls));
 await publish(ep(1, 3, "Not Yet", hls, { availableFrom: "2030-01-01T00:00:00Z" })); // scheduled: never listed
-const rails = (await call("GET", "/admin/v1/rails")).json.filter((r) => r.id !== "series");
-await call("PUT", "/admin/v1/rails", [...rails, { id: "series", name: "Series", kind: "editorial", titleIds: ["e2e-shorts", "open-movies"], ranking: "editorial" }]);
+// Make sure the Series rail holds the test series, without touching anything else on it (it's a real rail on a
+// developer's catalog: replacing it once dropped a series someone was watching).
+const rails = (await call("GET", "/admin/v1/rails")).json;
+const series = rails.find((r) => r.id === "series");
+if (!series) rails.push({ id: "series", name: "Series", kind: "editorial", titleIds: ["e2e-shorts"], ranking: "editorial" });
+else if (!series.titleIds.includes("e2e-shorts")) series.titleIds.push("e2e-shorts");
+await call("PUT", "/admin/v1/rails", rails);
 
 const steps = [];
 let log, mark = 0, runStart = 0; // runStart: lines before it are the console replaying earlier runs
