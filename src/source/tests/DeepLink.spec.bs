@@ -50,6 +50,18 @@ namespace tests
             m.assertEqual(r.format, "dash")
         end function
 
+        @it("a development streamUrl can carry PlayReady or Widevine DRM parameters")
+        function _()
+            r = resolveLaunch({ contentId: "e2e-pr", mediaType: "movie", streamUrl: "http://h/pr/manifest.mpd", drm: "playready", licenseUrl: "http://h:8090/v1/license/playready" }, m.home, true)
+            m.assertEqual(r.drm, { keySystem: "playready", licenseServerURL: "http://h:8090/v1/license/playready" })
+        end function
+
+        @it("an unsupported DRM scheme is not passed to the player")
+        function _()
+            r = resolveLaunch({ contentId: "e2e-ck", mediaType: "movie", streamUrl: "http://h/ck/manifest.mpd", drm: "clearkey", licenseUrl: "http://h/lic" }, m.home, true)
+            m.assertInvalid(r.drm)
+        end function
+
         @it("a streamUrl is ignored outside a development build")
         function _()
             m.assertInvalid(resolveLaunch({ contentId: "e2e-ladder", mediaType: "movie", streamUrl: "http://10.0.0.2/x.mpd", streamFormat: "dash" }, m.home, false))

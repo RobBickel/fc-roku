@@ -2,19 +2,34 @@
 ' - contentId (+ mediaType, per Roku certification) names a catalog title.
 ' - streamUrl/streamFormat play an arbitrary stream, only when devBuild (a sideloaded channel, roAppInfo.IsDev()).
 '   The on-device stream tests use it to play local fixtures; store builds ignore it.
-' Returns { id, name, url, format } or invalid.
+' Returns { id, name, url, format, drm? } or invalid. drm is Video node drmParams: { keySystem, licenseServerURL },
+' only for key systems Roku has (PlayReady, Widevine), from the catalog title or a dev launch's drm/licenseUrl.
 function resolveLaunch(args as dynamic, home as object, devBuild as boolean) as dynamic
     if type(args) <> "roAssociativeArray" or args.contentId = invalid then return invalid
     for each rail in home.rails
         for each t in rail.titles
-            if t.id = args.contentId then return { id: t.id, name: t.name, url: t.stream.url, format: t.stream.format }
+            if t.id = args.contentId
+                r = { id: t.id, name: t.name, url: t.stream.url, format: t.stream.format }
+                if t.stream.drm <> invalid then r.drm = drmParams(t.stream.drm.scheme, t.stream.drm.licenseUrl)
+                if r.drm = invalid then r.delete("drm")
+                return r
+            end if
         end for
     end for
     if devBuild and args.streamUrl <> invalid
         format = args.streamFormat
         if format = invalid then format = "dash"
         if lcase(args.streamUrl).instr(".m3u8") >= 0 and args.streamFormat = invalid then format = "hls"
-        return { id: args.contentId, name: args.contentId, url: args.streamUrl, format: format }
+        r = { id: args.contentId, name: args.contentId, url: args.streamUrl, format: format }
+        d = drmParams(args.drm, args.licenseUrl)
+        if d <> invalid then r.drm = d
+        return r
     end if
     return invalid
+end function
+
+function drmParams(scheme as dynamic, licenseUrl as dynamic) as dynamic
+    if scheme = invalid or licenseUrl = invalid then return invalid
+    if scheme <> "playready" and scheme <> "widevine" then return invalid
+    return { keySystem: scheme, licenseServerURL: licenseUrl }
 end function

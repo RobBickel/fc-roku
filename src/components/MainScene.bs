@@ -62,12 +62,15 @@ end sub
 sub onLaunchArgs()
     t = resolveLaunch(m.top.launchArgs, m.catalog, CreateObject("roAppInfo").IsDev())
     if t = invalid then return
-    print "[launch] deep link " + t.id + " (" + t.format + ") " + t.url
+    drm = ""
+    if t.drm <> invalid then drm = ", " + t.drm.keySystem
+    print "[launch] deep link " + t.id + " (" + t.format + drm + ") " + t.url
     item = CreateObject("roSGNode", "ContentNode")
     item.id = t.id
     item.title = t.name
     item.url = t.url
     item.streamFormat = t.format
+    if t.drm <> invalid then item.drmParams = t.drm
     play(item)
 end sub
 

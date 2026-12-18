@@ -42,7 +42,7 @@ sub onState()
     if m.qoe = invalid then return
     state = m.video.state
     if state = "error"
-        print "[player] error " + m.video.errorCode.toStr() + ": " + m.video.errorMsg
+        print "[player] error " + m.video.errorCode.toStr() + ": " + m.video.errorMsg + " | " + m.video.errorStr + " | " + FormatJson(m.video.errorInfo)
         m.qoe.onError(m.video.errorCode, m.video.errorMsg, m.video.position)
         close()
     else
