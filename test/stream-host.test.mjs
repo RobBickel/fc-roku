@@ -27,3 +27,14 @@ test("content types players expect", () => {
   assert.equal(contentType("a/chunk-1.m4s"), "video/iso.segment");
   assert.equal(contentType("a/seg000.ts"), "video/mp2t");
 });
+
+test("a CDN port can be failed, to test multi-CDN failover", async () => {
+  const { startStreamHost } = await import("../scripts/stream-host.mjs");
+  const h = startStreamHost({ devHost: "127.0.0.1", failPorts: [8093], roots: [new URL("../src", import.meta.url).pathname] });
+  await h.ready;
+  try {
+    assert.equal((await fetch("http://127.0.0.1:8093/manifest")).status, 503);
+    assert.equal((await fetch("http://127.0.0.1:8094/manifest")).status, 200);
+    assert.deepEqual(h.log.map((q) => [q.port, q.status]), [[8093, 503], [8094, 200]]);
+  } finally { await h.close(); }
+});

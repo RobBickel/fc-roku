@@ -19,7 +19,11 @@ const cases = [
   ...home.rails.flatMap((r) => r.titles).map((t) => ({
     id: t.id, local: t.stream.url.startsWith(host.origin), params: { contentId: t.id, mediaType: "movie" }, playSec: 15,
   })),
-].filter((c) => !only.length || only.includes(c.id));
+  // Multi-CDN failover (architecture §1.3): cdn-a answers 503, so segments must come from cdn-b.
+  ...home.rails.flatMap((r) => r.titles).filter((t) => t.id === "frog-prince-ladder").map((t) => ({
+    id: t.id, label: "cdn-a-down", local: true, failPorts: [8093], params: { contentId: t.id, mediaType: "movie" }, playSec: 15,
+  })),
+].filter((c) => !only.length || only.includes(c.id) || only.includes(`${c.id}:${c.label}`));
 
 const log = console8085();
 await log.ready;
@@ -42,8 +46,10 @@ const results = [];
 for (const c of cases) {
   const mark = log.lines.length;
   const hostMark = host.log.length;
-  process.stdout.write(`${c.id.padEnd(22)} `);
-  const r = { id: c.id, local: c.local };
+  const name = c.label ? `${c.id} (${c.label})` : c.id;
+  process.stdout.write(`${name.padEnd(34)} `);
+  host.failPorts.splice(0, host.failPorts.length, ...(c.failPorts ?? []));
+  const r = { id: c.id, label: c.label, local: c.local };
   // /input delivers the deep link to the running app (roInputEvent), so TTFF is warm and comparable to
   // pressing OK on home; /launch would cold-restart the app. Fall back to /launch if the app isn't running.
   await ecp(`/input?${new URLSearchParams(c.params)}`, "POST");
@@ -83,6 +89,7 @@ for (const c of cases) {
     ports: [...new Set(host.log.slice(hostMark).map((q) => q.port))],
     cmcdOnSegments: segs.filter((q) => q.cmcd).length,
     notFound: host.log.slice(hostMark).filter((q) => q.status === 404).map((q) => `${q.port}${q.path}`),
+    requests: host.log.slice(hostMark).map((q) => ({ ...q, t: q.t - start.tsMs })),
   });
   console.log(`${r.result}${r.ttffMs != null ? `, TTFF ${r.ttffMs} ms` : ""}${r.errors.length ? `, ${r.errors.join(" ")}` : ""}`);
   results.push(r);

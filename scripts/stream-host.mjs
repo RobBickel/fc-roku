@@ -25,7 +25,7 @@ export const contentType = (p) => TYPES[path.extname(p)] ?? "application/octet-s
 
 export const lanAddress = () => Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === "IPv4" && !i.internal)?.address;
 
-export function startStreamHost({ devHost = lanAddress(), roots } = {}) {
+export function startStreamHost({ devHost = lanAddress(), roots, failPorts = [] } = {}) {
   const require = createRequire(import.meta.url);
   roots ??= [path.join(path.dirname(require.resolve("@fire-channel/contracts/fixtures/home.json")), "streams"), path.resolve("build/streams")];
   const log = [];
@@ -35,6 +35,7 @@ export function startStreamHost({ devHost = lanAddress(), roots } = {}) {
     const entry = { t: Date.now(), port, path: url.pathname, status: 404, bytes: 0, cmcd: cmcdOf(url, req.headers) };
     log.push(entry);
     res.setHeader("Access-Control-Allow-Origin", "*");
+    if (failPorts.includes(port)) { entry.status = res.statusCode = 503; return res.end(); } // simulated CDN outage
     if (port === 8095) { // content steering: keep the manifest's default order
       entry.status = 200;
       return res.end(JSON.stringify({ VERSION: 1, TTL: 300, "SERVICE-LOCATION-PRIORITY": ["cdn-a", "cdn-b"] }));
@@ -65,7 +66,7 @@ export function startStreamHost({ devHost = lanAddress(), roots } = {}) {
     s.listen(port, "0.0.0.0", () => resolve());
     servers.push(s);
   })));
-  return { devHost, log, ready, origin: `http://${devHost}:8091`, close: () => Promise.all(servers.map((s) => new Promise((r) => s.close(r)))) };
+  return { devHost, log, failPorts, ready, origin: `http://${devHost}:8091`, close: () => Promise.all(servers.map((s) => new Promise((r) => s.close(r)))) };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
