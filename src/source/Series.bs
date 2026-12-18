@@ -1,0 +1,91 @@
+' Series on Roku (pure, unit tested): fc-contracts catalog.yaml 0.2.0, architecture §6.1c.
+
+function seasonName(n as integer) as string
+    if n = 0 then return "Specials"
+    return "Season " + n.toStr()
+end function
+
+function countOf(n as integer, one as string) as string
+    if n = 1 then return "1 " + one
+    return n.toStr() + " " + one + "s"
+end function
+
+function seriesMeta(summary as dynamic) as string
+    if summary = invalid then return "Series"
+    sep = "  " + chr(183) + "  "
+    return "Series" + sep + countOf(summary.seasonCount, "season") + sep + countOf(summary.episodeCount, "episode")
+end function
+
+' "New episode Fri, Jan 11" in the TV's time zone, or "" when nothing is announced.
+function nextReleaseLine(summary as dynamic) as string
+    if summary = invalid or summary.nextReleaseAt = invalid then return ""
+    now = CreateObject("roDateTime")
+    now.ToLocalTime()
+    return "New episode " + dayLabel(summary.nextReleaseAt, now.GetYear())
+end function
+
+' "Fri, Jan 11", with the year when it isn't [thisYear].
+function dayLabel(iso as string, thisYear as integer) as string
+    d = CreateObject("roDateTime")
+    ' roDateTime wants whole seconds; the catalog may send microseconds.
+    d.FromISO8601String(iso.left(19) + "Z")
+    d.ToLocalTime()
+    days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    label = days[d.GetDayOfWeek()] + ", " + months[d.GetMonth() - 1] + " " + d.GetDayOfMonth().toStr()
+    if d.GetYear() <> thisYear then label = label + ", " + d.GetYear().toStr()
+    return label
+end function
+
+function episodeLine(t as object) as string
+    sep = "  " + chr(183) + "  "
+    return "S" + t.season.toStr() + " E" + t.episode.toStr() + sep + t.name + sep + durationLabel(t.durationSec)
+end function
+
+' The season a series opens on: the first numbered one; specials only when there's nothing else.
+function startSeason(seasons as object) as integer
+    for each s in seasons
+        if s.season > 0 then return s.season
+    end for
+    if seasons.count() > 0 then return seasons[0].season
+    return 1
+end function
+
+' What plays after an episode finishes: { episode } from this season, { season } to fetch, or invalid.
+' Specials don't roll into the numbered seasons.
+function upNext(currentId as string, episodes as object, season as integer, seasons as object) as dynamic
+    for i = 0 to episodes.count() - 2
+        if episodes[i].id = currentId then return { episode: episodes[i + 1] }
+    end for
+    if season = 0 then return invalid
+    for each s in seasons
+        if s.season > season then return { season: s.season }
+    end for
+    return invalid
+end function
+
+' Roku deep links carry contentId + mediaType. Series and episodes open the series screen.
+function launchKind(args as dynamic) as string
+    if type(args) <> "roAssociativeArray" or args.contentId = invalid then return ""
+    if args.mediaType <> invalid
+        t = lcase(args.mediaType)
+        if t = "series" or t = "episode" then return t
+    end if
+    return "title"
+end function
+
+' The series API sits next to the home document: http://host/v1/home -> http://host/v1/
+function catalogBase(homeUrl as string) as string
+    i = homeUrl.len() - 1
+    while i > 0 and homeUrl.mid(i, 1) <> "/"
+        i = i - 1
+    end while
+    return homeUrl.left(i + 1)
+end function
+
+' Kept in a rail on Roku: every series (it has its own screen), and titles Roku can decrypt.
+function keepOnRoku(t as object) as boolean
+    if t.type = "series" then return true
+    if t.stream = invalid then return false
+    return playableOnRoku(t.stream)
+end function

@@ -5,6 +5,8 @@
         <!-- alwaysNotify: playing the same title again assigns the same node; it must still start a session. -->
         <field id="content" type="node" alwaysNotify="true" onChange="onContent" />
         <field id="closed" type="boolean" alwaysNotify="true" />
+        <!-- Why the last title closed: completed, back, error, title_change (read when closed fires). -->
+        <field id="endReason" type="string" />
         <field id="sender" type="node" />
         <field id="renewSec" type="integer" value="300" />
         <field id="failure" type="string" alwaysNotify="true" />

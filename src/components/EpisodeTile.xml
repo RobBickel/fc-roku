@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An episode in the series screen's row: thumbnail over the series' accent colour, with its number. -->
+<component name="EpisodeTile" extends="Group">
+    <interface>
+        <field id="itemContent" type="node" onChange="onContent" />
+        <field id="focusPercent" type="float" onChange="onFocus" />
+        <field id="rowListHasFocus" type="boolean" onChange="onFocus" />
+    </interface>
+    <script type="text/brightscript" uri="EpisodeTile.bs" />
+    <children>
+        <Rectangle id="placeholder" width="384" height="216" color="0x222228FF" />
+        <Poster id="thumb" width="384" height="216" loadDisplayMode="scaleToFill" />
+        <Rectangle id="dim" width="384" height="216" color="0x0B0B0F" opacity="0.35" />
+        <Rectangle translation="[12,168]" width="64" height="36" color="0x000000B8" />
+        <Label id="number" translation="[12,168]" width="64" height="36" horizAlign="center" vertAlign="center" color="0xFFFFFFFF">
+            <Font role="font" uri="font:BoldSystemFontFile" size="22" />
+        </Label>
+    </children>
+</component>

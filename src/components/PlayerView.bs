@@ -218,6 +218,7 @@ sub close(endReason as string)
     m.video.content = invalid
     m.qoe = invalid
     m.current = invalid
+    m.top.endReason = endReason
     m.top.closed = true
 end sub
 

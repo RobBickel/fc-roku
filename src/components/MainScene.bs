@@ -2,6 +2,8 @@ sub init()
     m.home = m.top.findNode("home")
     m.rails = m.top.findNode("rails")
     m.player = m.top.findNode("player")
+    m.series = m.top.findNode("series")
+    m.from = "home"
     m.backdrop = m.top.findNode("backdrop")
     m.preview = m.top.findNode("preview")
     m.previewFade = m.top.findNode("previewFade")
@@ -29,6 +31,10 @@ sub init()
     ' The bundled catalog shows at once; the live one from fc-catalog replaces it when it arrives.
     m.devHost = invalid
     if config <> invalid then m.devHost = config.devHost
+    if m.devHost <> invalid then m.series.devHost = m.devHost
+    if config <> invalid and config.catalogUrl <> invalid then m.series.catalogUrl = config.catalogUrl
+    m.series.observeField("playRequest", "onSeriesPlay")
+    m.series.observeField("closed", "onSeriesClosed")
     if config <> invalid and config.catalogUrl <> invalid and config.catalogUrl <> ""
         m.catalogFetch = CreateObject("roSGNode", "CatalogFetch")
         m.catalogFetch.url = config.catalogUrl
@@ -60,9 +66,11 @@ sub onCatalog()
     for each rail in home.rails
         titles = []
         for each t in rail.titles
-            if playableOnRoku(t.stream)
-                t.stream.url = devUrl(t.stream.url, m.devHost, isDev)
-                if t.stream.drm <> invalid and t.stream.drm.licenseUrl <> invalid then t.stream.drm.licenseUrl = devUrl(t.stream.drm.licenseUrl, m.devHost, isDev)
+            if keepOnRoku(t)
+                if t.stream <> invalid
+                    t.stream.url = devUrl(t.stream.url, m.devHost, isDev)
+                    if t.stream.drm <> invalid and t.stream.drm.licenseUrl <> invalid then t.stream.drm.licenseUrl = devUrl(t.stream.drm.licenseUrl, m.devHost, isDev)
+                end if
                 titles.push(t)
             end if
         end for
@@ -88,17 +96,25 @@ function buildCatalog(home as object, catalogUrl as dynamic) as object
             item = row.createChild("ContentNode")
             art = t.artwork
             if art = invalid then art = {}
-            item.addFields({ accent: t.accent, year: t.year, durationSec: t.durationSec, backdrop: artworkUri(art.backdrop, catalogUrl), credit: "" })
+            item.addFields({ accent: t.accent, year: t.year, durationSec: t.durationSec, backdrop: artworkUri(art.backdrop, catalogUrl), credit: "", kind: "title", metaText: "", nextText: "" })
             if art.credit <> invalid then item.credit = art.credit
             item.id = t.id
             item.title = t.name
             item.description = t.synopsis
             item.HDPosterUrl = artworkUri(art.thumbnail, catalogUrl)
-            item.url = t.stream.url
-            item.streamFormat = t.stream.format
-            if t.stream.drm <> invalid
-                d = drmParams(t.stream.drm.scheme, t.stream.drm.licenseUrl)
-                if d <> invalid then item.drmParams = d
+            if t.type = "series"
+                ' A series has no stream of its own; OK opens its screen.
+                item.kind = "series"
+                item.metaText = seriesMeta(t.series)
+                item.nextText = nextReleaseLine(t.series)
+            else
+                item.url = t.stream.url
+                item.streamFormat = t.stream.format
+                item.metaText = metaLine(t.year, t.durationSec, t.stream.format)
+                if t.stream.drm <> invalid
+                    d = drmParams(t.stream.drm.scheme, t.stream.drm.licenseUrl)
+                    if d <> invalid then item.drmParams = d
+                end if
             end if
         end for
     end for
@@ -116,7 +132,8 @@ sub onTileFocused()
     m.player.prepare = invalid
     m.backdrop.uri = item.backdrop
     m.hero.name.text = item.title
-    m.hero.meta.text = metaLine(item.year, item.durationSec, item.streamFormat)
+    m.hero.meta.text = item.metaText
+    if item.nextText <> "" then m.hero.meta.text = item.metaText + "  " + chr(183) + "  " + item.nextText
     m.hero.synopsis.text = item.description
     m.hero.credit.text = item.credit
     m.dwell.control = "stop"
@@ -126,6 +143,7 @@ end sub
 sub onDwell()
     if not m.home.visible then return
     item = focusedItem(m.rails.rowItemFocused)
+    if item.kind = "series" then return ' no video of its own to preview
     ' Protected titles: no preview (it would need its own licence); get this one ready to play instead.
     if isProtected(item.drmParams)
         m.player.prepare = item
@@ -162,20 +180,55 @@ sub stopPreview()
 end sub
 
 sub onTileSelected()
-    play(focusedItem(m.rails.rowItemSelected))
+    item = focusedItem(m.rails.rowItemSelected)
+    if item.kind = "series"
+        openSeries(item.id, "", false)
+    else
+        play(item, "home")
+    end if
 end sub
 
 ' One video decoder at a time: the preview stops before the player starts.
-sub play(item as object)
+sub play(item as object, from as string)
     stopPreview()
+    m.from = from
     m.home.visible = false
+    m.series.visible = false
     m.player.visible = true
     m.player.content = item
 end sub
 
+' Series screen (architecture §6.1c): from a rail tile, or a series/episode deep link (which plays on arrival).
+sub openSeries(seriesId as string, episodeId as string, autoplay as boolean)
+    stopPreview()
+    m.home.visible = false
+    m.series.visible = true
+    m.series.autoplay = autoplay
+    if episodeId <> "" then m.series.episodeId = episodeId else m.series.seriesId = seriesId
+    m.series.setFocus(true)
+end sub
+
+sub onSeriesPlay()
+    play(m.series.playRequest, "series")
+end sub
+
+sub onSeriesClosed()
+    m.series.visible = false
+    m.home.visible = true
+    m.rails.setFocus(true)
+    m.dwell.control = "start"
+end sub
+
 ' Deep link (contentId + mediaType). Unknown ids just leave home showing; Back from playback returns to home.
 sub onLaunchArgs()
-    t = resolveLaunch(m.top.launchArgs, m.catalog, CreateObject("roAppInfo").IsDev())
+    args = m.top.launchArgs
+    kind = launchKind(args)
+    if (kind = "series" or kind = "episode") and m.series.catalogUrl <> ""
+        print "[launch] deep link " + kind + " " + args.contentId
+        if kind = "series" then openSeries(args.contentId, "", true) else openSeries("", args.contentId, true)
+        return
+    end if
+    t = resolveLaunch(args, m.catalog, CreateObject("roAppInfo").IsDev())
     if t = invalid then return
     drm = ""
     if t.drm <> invalid then drm = ", " + t.drm.keySystem
@@ -186,11 +239,18 @@ sub onLaunchArgs()
     item.url = t.url
     item.streamFormat = t.format
     if t.drm <> invalid then item.drmParams = t.drm
-    play(item)
+    play(item, "home")
 end sub
 
 sub onPlayerClosed()
     m.player.visible = false
+    if m.from = "series"
+        ' Back to the series; an episode that played to its end offers the next one.
+        m.series.visible = true
+        m.series.setFocus(true)
+        if m.player.endReason = "completed" then m.series.finished = m.player.content.id
+        return
+    end if
     m.home.visible = true
     m.rails.setFocus(true)
     m.dwell.control = "start"

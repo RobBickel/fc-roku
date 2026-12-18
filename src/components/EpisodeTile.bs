@@ -1,0 +1,13 @@
+sub onContent()
+    c = m.top.itemContent
+    if c = invalid then return
+    m.top.findNode("placeholder").color = "0x" + c.accent.mid(1) + "FF"
+    m.top.findNode("thumb").uri = c.HDPosterUrl
+    m.top.findNode("number").text = "E" + c.episode.toStr()
+end sub
+
+sub onFocus()
+    f = m.top.focusPercent
+    if not m.top.rowListHasFocus then f = 0
+    m.top.findNode("dim").opacity = 0.35 * (1 - f)
+end sub

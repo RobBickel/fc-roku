@@ -1,0 +1,318 @@
+' Series screen (architecture §6.1c). Reads fc-catalog's read API: GET {base}series/{id}, {base}series/{id}/seasons/{n},
+' {base}titles/{id}. Only released episodes ever come back, so nothing here checks release times.
+
+sub init()
+    m.seasonsList = m.top.findNode("seasons")
+    m.episodesRow = m.top.findNode("episodes")
+    m.backdrop = m.top.findNode("backdrop")
+    m.status = m.top.findNode("status")
+    m.upNextBox = m.top.findNode("upNext")
+    m.tick = m.top.findNode("tick")
+    m.tick.observeField("fire", "onTick")
+    m.seasonsList.observeField("itemFocused", "onSeasonFocused")
+    m.episodesRow.observeField("rowItemFocused", "onEpisodeFocused")
+    m.episodesRow.observeField("rowItemSelected", "onEpisodeSelected")
+    m.fetches = {}
+    reset()
+end sub
+
+sub reset()
+    m.page = invalid
+    m.season = -1
+    m.episodes = []
+    m.focusId = invalid
+    m.wantSeason = invalid
+    m.pendingPlay = false
+    m.pendingUpNext = false
+    m.upNext = invalid
+    hideUpNext()
+    m.top.findNode("seriesName").text = ""
+    m.top.findNode("seriesMeta").text = ""
+    m.top.findNode("nextRelease").text = ""
+    m.top.findNode("synopsis").text = ""
+    m.top.findNode("episodeLine").text = ""
+    m.top.findNode("episodeSynopsis").text = ""
+    m.backdrop.uri = ""
+    m.seasonsList.content = invalid
+    m.episodesRow.content = invalid
+    m.status.text = "Loading…"
+end sub
+
+' --- fetching ----------------------------------------------------------------------------------------------------
+sub fetch(kind as string, path as string)
+    task = CreateObject("roSGNode", "CatalogFetch")
+    task.url = catalogBase(m.top.catalogUrl) + path
+    task.observeField("body", "onFetched")
+    task.observeField("failed", "onFetchFailed")
+    m.fetches[kind] = task
+    task.control = "run"
+end sub
+
+function fetchKind(task as object) as dynamic
+    for each k in m.fetches
+        if m.fetches[k] <> invalid and m.fetches[k].isSameNode(task) then return k
+    end for
+    return invalid
+end function
+
+sub onFetched(e as object)
+    task = e.getRoSGNode()
+    kind = fetchKind(task)
+    if kind = invalid then return ' superseded by a newer request
+    m.fetches[kind] = invalid
+    body = ParseJson(task.body)
+    if body = invalid
+        onError(kind + ": not JSON")
+        return
+    end if
+    if kind = "title" then onTitle(body)
+    if kind = "page" then onPage(body)
+    if kind = "season" then onSeason(body)
+end sub
+
+sub onFetchFailed(e as object)
+    task = e.getRoSGNode()
+    kind = fetchKind(task)
+    if kind = invalid then return
+    m.fetches[kind] = invalid
+    onError(kind + ": " + task.failed)
+end sub
+
+sub onError(what as string)
+    print "[series] " + what
+    m.status.text = "Couldn't load this series. Press Back and try again."
+    m.top.failure = "Couldn't load this series."
+end sub
+
+' --- opening -----------------------------------------------------------------------------------------------------
+sub onSeriesId()
+    reset()
+    m.pendingPlay = m.top.autoplay
+    print "[series] open " + m.top.seriesId
+    fetch("page", "series/" + m.top.seriesId)
+end sub
+
+' An episode deep link: find its series and season first, then open the series focused on it.
+sub onEpisodeId()
+    reset()
+    m.pendingPlay = m.top.autoplay
+    m.focusId = m.top.episodeId
+    print "[series] open episode " + m.top.episodeId
+    fetch("title", "titles/" + m.top.episodeId)
+end sub
+
+sub onTitle(t as object)
+    if t.seriesId = invalid
+        onError("title " + t.id + " is not an episode")
+        return
+    end if
+    m.wantSeason = t.season
+    m.seriesId = t.seriesId
+    fetch("page", "series/" + t.seriesId)
+end sub
+
+sub onPage(page as object)
+    m.page = page
+    s = page.series
+    m.seriesId = s.id
+    m.top.findNode("seriesName").text = s.name
+    m.top.findNode("seriesMeta").text = seriesMeta(s.series)
+    m.top.findNode("nextRelease").text = nextReleaseLine(s.series)
+    m.top.findNode("synopsis").text = s.synopsis
+    if s.artwork <> invalid then m.backdrop.uri = artworkUri(s.artwork.backdrop, m.top.catalogUrl)
+    m.accent = s.accent
+    root = CreateObject("roSGNode", "ContentNode")
+    for each x in page.seasons
+        item = root.createChild("ContentNode")
+        item.title = seasonName(x.season)
+    end for
+    m.seasonsList.content = root
+    n = startSeason(page.seasons)
+    if m.wantSeason <> invalid then n = m.wantSeason
+    m.seasonsList.jumpToItem = seasonIndex(n)
+    loadSeason(n)
+end sub
+
+function seasonIndex(n as integer) as integer
+    for i = 0 to m.page.seasons.count() - 1
+        if m.page.seasons[i].season = n then return i
+    end for
+    return 0
+end function
+
+sub loadSeason(n as integer)
+    if n = m.season and m.fetches.season = invalid then return
+    m.season = n
+    m.status.text = "Loading…"
+    m.episodesRow.content = invalid
+    fetch("season", "series/" + m.seriesId + "/seasons/" + n.toStr())
+end sub
+
+sub onSeason(body as object)
+    isDev = CreateObject("roAppInfo").IsDev()
+    m.episodes = []
+    for each t in body.episodes
+        if keepOnRoku(t)
+            t.stream.url = devUrl(t.stream.url, m.top.devHost, isDev)
+            if t.stream.drm <> invalid and t.stream.drm.licenseUrl <> invalid then t.stream.drm.licenseUrl = devUrl(t.stream.drm.licenseUrl, m.top.devHost, isDev)
+            m.episodes.push(t)
+        end if
+    end for
+    root = CreateObject("roSGNode", "ContentNode")
+    row = root.createChild("ContentNode")
+    for each t in m.episodes
+        episodeNode(row, t)
+    end for
+    m.episodesRow.content = root
+    m.status.text = ""
+    if m.episodes.count() = 0
+        m.status.text = "No episodes you can watch on this TV yet."
+        return
+    end if
+    i = 0
+    if m.focusId <> invalid
+        for j = 0 to m.episodes.count() - 1
+            if m.episodes[j].id = m.focusId then i = j
+        end for
+    end if
+    m.episodesRow.jumpToRowItem = [0, i]
+    if m.top.visible and not m.seasonsList.hasFocus() then m.episodesRow.setFocus(true)
+    print "[series] " + m.seriesId + " " + seasonName(m.season) + ": " + m.episodes.count().toStr() + " episodes"
+    if m.pendingUpNext
+        m.pendingUpNext = false
+        if m.episodes.count() > 0 then showUpNext(m.episodes[0])
+    else if m.pendingPlay
+        m.pendingPlay = false
+        play(m.episodes[i])
+    end if
+end sub
+
+function episodeNode(parent as object, t as object) as object
+    item = parent.createChild("ContentNode")
+    art = t.artwork
+    if art = invalid then art = {}
+    item.addFields({ accent: m.accent, episode: t.episode, season: t.season, seriesId: m.seriesId, backdrop: artworkUri(art.backdrop, m.top.catalogUrl) })
+    if t.accent <> invalid then item.accent = t.accent
+    item.id = t.id
+    item.title = t.name
+    item.description = t.synopsis
+    item.HDPosterUrl = artworkUri(art.thumbnail, m.top.catalogUrl)
+    item.url = t.stream.url
+    item.streamFormat = t.stream.format
+    if t.stream.drm <> invalid
+        d = drmParams(t.stream.drm.scheme, t.stream.drm.licenseUrl)
+        if d <> invalid then item.drmParams = d
+    end if
+    return item
+end function
+
+' --- browsing ----------------------------------------------------------------------------------------------------
+sub onSeasonFocused()
+    if m.page = invalid then return
+    i = m.seasonsList.itemFocused
+    if i < 0 or i >= m.page.seasons.count() then return
+    m.focusId = invalid
+    loadSeason(m.page.seasons[i].season)
+end sub
+
+sub onEpisodeFocused()
+    i = m.episodesRow.rowItemFocused[1]
+    if i < 0 or i >= m.episodes.count() then return
+    t = m.episodes[i]
+    m.top.findNode("episodeLine").text = episodeLine(t)
+    m.top.findNode("episodeSynopsis").text = t.synopsis
+end sub
+
+sub onEpisodeSelected()
+    play(m.episodes[m.episodesRow.rowItemSelected[1]])
+end sub
+
+sub play(t as object)
+    hideUpNext()
+    m.playingId = t.id
+    print "[series] play " + t.id
+    root = CreateObject("roSGNode", "ContentNode")
+    m.top.playRequest = episodeNode(root, t)
+end sub
+
+' --- up next -----------------------------------------------------------------------------------------------------
+sub onFinished()
+    id = m.top.finished
+    m.focusId = id
+    nxt = upNext(id, m.episodes, m.season, m.page.seasons)
+    if nxt = invalid
+        print "[series] " + id + " finished; nothing up next"
+        return
+    end if
+    if nxt.episode <> invalid
+        showUpNext(nxt.episode)
+    else
+        m.focusId = invalid
+        m.pendingUpNext = true
+        m.seasonsList.jumpToItem = seasonIndex(nxt.season)
+        loadSeason(nxt.season)
+    end if
+end sub
+
+sub showUpNext(t as object)
+    m.upNext = t
+    m.count = 10
+    m.top.findNode("upNextName").text = "S" + t.season.toStr() + " E" + t.episode.toStr() + "  " + t.name
+    art = t.artwork
+    if art = invalid then art = {}
+    m.top.findNode("upNextThumb").uri = artworkUri(art.thumbnail, m.top.catalogUrl)
+    updateCount()
+    m.upNextBox.visible = true
+    m.tick.control = "start"
+    print "[series] up next " + t.id
+end sub
+
+sub updateCount()
+    m.top.findNode("upNextCount").text = "Starts in " + m.count.toStr() + "   ·   OK to play now   ·   Back to stay here"
+end sub
+
+sub onTick()
+    m.count = m.count - 1
+    if m.count <= 0
+        play(m.upNext)
+    else
+        updateCount()
+    end if
+end sub
+
+sub hideUpNext()
+    m.tick.control = "stop"
+    m.upNext = invalid
+    if m.upNextBox <> invalid then m.upNextBox.visible = false
+end sub
+
+' --- keys --------------------------------------------------------------------------------------------------------
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press then return false
+    if m.upNext <> invalid
+        if key = "OK"
+            play(m.upNext)
+            return true
+        end if
+        if key = "back"
+            print "[series] up next cancelled"
+            hideUpNext()
+            m.episodesRow.setFocus(true)
+            return true
+        end if
+        hideUpNext()
+    end if
+    if key = "left" and m.episodesRow.hasFocus() and m.episodesRow.rowItemFocused[1] = 0
+        m.seasonsList.setFocus(true)
+        return true
+    end if
+    if key = "right" and m.seasonsList.hasFocus() and m.episodes.count() > 0
+        m.episodesRow.setFocus(true)
+        return true
+    end if
+    if key = "back"
+        m.top.closed = true
+        return true
+    end if
+    return false
+end function

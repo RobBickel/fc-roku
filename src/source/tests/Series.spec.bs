@@ -1,0 +1,99 @@
+' Series on Roku (architecture §6.1c): labels, which season opens first, what plays next, and series/episode deep links.
+namespace tests
+
+    @suite("Series")
+    class SeriesTests extends rooibos.BaseTestSuite
+
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        @describe("labels")
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+        @it("season names, with season 0 as specials")
+        function _()
+            m.assertEqual(seasonName(1), "Season 1")
+            m.assertEqual(seasonName(0), "Specials")
+        end function
+
+        @it("series metadata counts seasons and released episodes")
+        function _()
+            m.assertEqual(seriesMeta({ seasonCount: 2, episodeCount: 12, airing: false }), "Series  ·  2 seasons  ·  12 episodes")
+            m.assertEqual(seriesMeta({ seasonCount: 1, episodeCount: 1, airing: false }), "Series  ·  1 season  ·  1 episode")
+            m.assertEqual(seriesMeta(invalid), "Series")
+        end function
+
+        @it("an announced episode reads as a day in the viewer's time zone")
+        function _()
+            m.assertEqual(dayLabel("2030-01-11T12:00:00Z", 2030), "Fri, Jan 11")
+            m.assertEqual(dayLabel("2030-01-11T12:00:00.123456Z", 2030), "Fri, Jan 11")
+            m.assertEqual(nextReleaseLine({ airing: true }), "")
+        end function
+
+        @it("a release in another year says the year, so a far-off date doesn't read as soon")
+        function _()
+            m.assertEqual(dayLabel("2030-01-11T12:00:00Z", 2026), "Fri, Jan 11, 2030")
+        end function
+
+        @it("episode labels")
+        function _()
+            m.assertEqual(episodeLine({ season: 1, episode: 3, name: "A Muddy Road", durationSec: 3130 }), "S1 E3  ·  A Muddy Road  ·  52 min")
+        end function
+
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        @describe("what plays")
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+        @it("a series opens on its first numbered season, specials only if that's all there is")
+        function _()
+            m.assertEqual(startSeason([{ season: 0 }, { season: 1 }, { season: 2 }]), 1)
+            m.assertEqual(startSeason([{ season: 0 }]), 0)
+            m.assertEqual(startSeason([]), 1)
+        end function
+
+        @it("up next is the following episode in the season")
+        function _()
+            eps = [{ id: "a" }, { id: "b" }]
+            m.assertEqual(upNext("a", eps, 1, [{ season: 1 }, { season: 2 }]), { episode: { id: "b" } })
+        end function
+
+        @it("after a season's last episode, up next is the next season (fetched next)")
+        function _()
+            m.assertEqual(upNext("b", [{ id: "a" }, { id: "b" }], 1, [{ season: 0 }, { season: 1 }, { season: 3 }]), { season: 3 })
+        end function
+
+        @it("nothing is up next after the last released episode, or after a special")
+        function _()
+            m.assertInvalid(upNext("b", [{ id: "a" }, { id: "b" }], 2, [{ season: 1 }, { season: 2 }]))
+            m.assertInvalid(upNext("s", [{ id: "s" }], 0, [{ season: 0 }, { season: 1 }]))
+        end function
+
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        @describe("deep links")
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+        @it("series and episode deep links go to the series screen; anything else is a title")
+        function _()
+            m.assertEqual(launchKind({ contentId: "fargo", mediaType: "series" }), "series")
+            m.assertEqual(launchKind({ contentId: "fargo-s1e3", mediaType: "episode" }), "episode")
+            m.assertEqual(launchKind({ contentId: "sintel", mediaType: "movie" }), "title")
+            m.assertEqual(launchKind({ source: "homescreen" }), "")
+        end function
+
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        @describe("catalog")
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+        @it("the series API lives next to the home document")
+        function _()
+            m.assertEqual(catalogBase("http://10.0.0.2:8097/v1/home"), "http://10.0.0.2:8097/v1/")
+        end function
+
+        @it("a series has no stream, so it's kept for its own screen; unplayable DRM is still left out")
+        function _()
+            m.assertTrue(keepOnRoku({ id: "fargo", type: "series" }))
+            m.assertTrue(keepOnRoku({ id: "s", stream: { url: "u", format: "dash" } }))
+            m.assertFalse(keepOnRoku({ id: "c", stream: { url: "u", format: "dash", drm: { scheme: "clearkey" } } }))
+        end function
+
+    end class
+
+end namespace

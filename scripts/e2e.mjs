@@ -66,7 +66,8 @@ try {
   await step("OK stops the preview, then plays the title; first frame arrives", async () => {
     const mark = log.lines.length;
     await press("Select");
-    const line = await log.waitFor(/\[qoe\] .*"first_frame"/, 30_000, "first_frame");
+    // Only this press's output: the console replays earlier runs' lines on connect, first_frame included.
+    const line = await until(async () => log.lines.slice(mark).find((l) => /\[qoe\] .*"first_frame"/.test(l)), 30_000, "first_frame");
     const after = log.lines.slice(mark);
     const stopped = after.findIndex((l) => l.includes("[preview] stopped"));
     const started = after.findIndex((l) => l.includes('"first_frame"'));
@@ -81,8 +82,9 @@ try {
     return `${a} -> ${b} ms`;
   });
   await step("Back ends the session with reason back and returns to home", async () => {
+    const back = log.lines.length;
     await press("Back");
-    await log.waitFor(/\[qoe\] .*"session_end".*"endReason":"back"|\[qoe\] .*"endReason":"back".*"session_end"/, 10_000, "session_end(back)");
+    await until(async () => log.lines.slice(back).find((l) => /\[qoe\] .*"session_end".*"endReason":"back"|\[qoe\] .*"endReason":"back".*"session_end"/.test(l)), 10_000, "session_end(back)");
     await until(homeShowing, 10_000, "home visible again, focus on the same title");
   });
   await step("OK on the same tile again plays it again (a second session), and Back returns home", async () => {
