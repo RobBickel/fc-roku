@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fetches the home catalog from fc-catalog (fc-contracts catalog.yaml GET /v1/home). -->
+<!-- One HTTP request to our services: GET by default (fc-catalog's read API), or method + requestBody with a bearer
+     token (fc-progress). body is the response on 2xx; failed says why otherwise ("HTTP 404", "timeout"). -->
 <component name="CatalogFetch" extends="Task">
     <interface>
         <field id="url" type="string" />
+        <field id="method" type="string" value="GET" />
+        <field id="token" type="string" />
+        <field id="requestBody" type="string" />
+        <field id="timeoutMs" type="integer" value="5000" />
         <field id="body" type="string" />
         <field id="failed" type="string" />
     </interface>

@@ -8,6 +8,7 @@
     <script type="text/brightscript" uri="pkg:/source/DeepLink.bs" />
     <script type="text/brightscript" uri="pkg:/source/Home.bs" />
     <script type="text/brightscript" uri="pkg:/source/Series.bs" />
+    <script type="text/brightscript" uri="pkg:/source/Progress.bs" />
     <script type="text/brightscript" uri="MainScene.bs" />
     <children>
         <Rectangle id="bg" color="0x0B0B0FFF" width="1920" height="1080" />
@@ -62,6 +63,8 @@
         </Group>
         <Timer id="toastTimer" duration="5" />
         <Timer id="dwell" duration="1.2" />
+        <!-- How long a play waits for a saved position it doesn't have yet (deep links, up next). -->
+        <Timer id="progressWait" duration="1.5" />
         <Animation id="previewFade" duration="0.6" easeFunction="linear">
             <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[0.0, 1.0]" fieldToInterp="preview.opacity" />
         </Animation>

@@ -34,13 +34,13 @@ const rails = (await call("GET", "/admin/v1/rails")).json.filter((r) => r.id !==
 await call("PUT", "/admin/v1/rails", [...rails, { id: "series", name: "Series", kind: "editorial", titleIds: ["e2e-shorts", "open-movies"], ranking: "editorial" }]);
 
 const steps = [];
-let log, mark = 0;
+let log, mark = 0, runStart = 0; // runStart: lines before it are the console replaying earlier runs
 const since = () => log.lines.slice(mark);
 const step = async (name, fn) => {
   const t0 = Date.now();
   try {
     const detail = await fn();
-    if (!(await appAlive()) || crashLines(log.lines).length) throw new Error("the app exited or crashed");
+    if (!(await appAlive()) || crashLines(log.lines.slice(runStart)).length) throw new Error("the app exited or crashed");
     steps.push({ name, ok: true, ms: Date.now() - t0, detail }); console.log(`ok   ${name}${detail ? `  (${detail})` : ""}`);
   } catch (e) { steps.push({ name, ok: false, ms: Date.now() - t0, error: e.message }); console.log(`FAIL ${name}: ${e.message}`); throw e; }
 };
@@ -64,10 +64,12 @@ const launch = (params) => ecp(`/launch/dev?${new URLSearchParams(params)}`, "PO
 
 log = console8085();
 await log.ready;
+// On connect the console replays the previous run's output; let it arrive before marking where this run starts.
+await sleep(2000);
 let failed = false;
 try {
   await step("sideload and launch; the Series rail is on home", async () => {
-    mark = log.lines.length; await sideload("build/app");
+    runStart = mark = log.lines.length; await sideload("build/app");
     await until(appAlive, 20_000, "the channel in the foreground after sideload");
     await logged(/\[catalog\] from fc-catalog/, 20_000, "catalog from fc-catalog");
   });
@@ -111,10 +113,18 @@ try {
     await logged(/\[series\] e2e-shorts-s2e1 finished; nothing up next/, 120_000, "nothing up next");
     await until(() => visible("series"), 10_000, "series screen after the last episode");
   });
-  await step("series deep link: plays the first episode on arrival", async () => {
+  await step("series deep link when caught up: opens the series on the latest episode, without playing", async () => {
     mark = log.lines.length;
     await launch({ contentId: "e2e-shorts", mediaType: "series" });
-    return `TTFF ${await firstFrame("e2e-shorts-s1e1")} ms`;
+    await logged(/\[series\] e2e-shorts: caught_up e2e-shorts-s2e1/, 20_000, "caught up");
+    await logged(/\[series\] e2e-shorts Season 2: 1 episodes/, 10_000, "season 2 shown");
+    await sleep(2000);
+    if (since().some((l) => l.includes("[series] play"))) throw new Error("it played something");
+  });
+  await step("OK plays the focused episode again if the viewer wants it", async () => {
+    mark = log.lines.length;
+    await press("Select");
+    return `TTFF ${await firstFrame("e2e-shorts-s2e1")} ms`;
   });
   await step("Back from playback, then Back, unwind to home", async () => {
     await press("Back"); await until(() => visible("series"), 10_000, "series screen");

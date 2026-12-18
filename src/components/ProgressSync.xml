@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Watch progress to fc-progress (progress.yaml). Registers this device once (decision 005) and keeps the token in the
+     registry; then saves each report. token is set once registration is done (empty while there's no service). -->
+<component name="ProgressSync" extends="Task">
+    <interface>
+        <field id="baseUrl" type="string" />
+        <field id="report" type="assocarray" alwaysNotify="true" />
+        <field id="token" type="string" />
+        <field id="saved" type="integer" value="0" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/source/Progress.bs" />
+    <script type="text/brightscript" uri="ProgressSync.bs" />
+</component>

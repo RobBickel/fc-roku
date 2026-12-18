@@ -9,8 +9,15 @@
         <field id="autoplay" type="boolean" />
         <field id="catalogUrl" type="string" />
         <field id="devHost" type="string" />
+        <!-- fc-progress: which episode a series opens on (progress.yaml nextEpisode). -->
+        <field id="progressUrl" type="string" />
+        <field id="progressToken" type="string" />
         <!-- Out: an episode to play. In: the episode that just played to its end. -->
         <field id="playRequest" type="node" alwaysNotify="true" />
+        <!-- In: saved points by episode id (from MainScene), for the episode line. Out: * asked to start over. -->
+        <field id="saved" type="assocarray" onChange="onEpisodeFocused" />
+        <field id="startOver" type="boolean" alwaysNotify="true" />
+        <field id="focusedEpisode" type="string" />
         <field id="finished" type="string" alwaysNotify="true" onChange="onFinished" />
         <field id="closed" type="boolean" alwaysNotify="true" />
         <field id="failure" type="string" alwaysNotify="true" />
@@ -19,6 +26,7 @@
     <script type="text/brightscript" uri="pkg:/source/Drm.bs" />
     <script type="text/brightscript" uri="pkg:/source/DeepLink.bs" />
     <script type="text/brightscript" uri="pkg:/source/Series.bs" />
+    <script type="text/brightscript" uri="pkg:/source/Progress.bs" />
     <script type="text/brightscript" uri="SeriesView.bs" />
     <children>
         <Poster id="backdrop" width="1920" height="1080" loadDisplayMode="scaleToFill" loadSync="false" />
@@ -71,5 +79,6 @@
             </Label>
         </Group>
         <Timer id="tick" duration="1" repeat="true" />
+        <Timer id="tokenWait" duration="2" />
     </children>
 </component>

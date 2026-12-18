@@ -1,0 +1,43 @@
+' Watch progress (pure, unit tested): fc-contracts progress.yaml, architecture §6.1c, decision 005.
+
+' Where playback starts: the saved point (whole seconds) when it's past 10 s and the title isn't finished, else 0.
+function resumeFrom(p as dynamic) as integer
+    if p = invalid or p.finished = true or p.positionSec = invalid then return 0
+    if p.positionSec < 10 then return 0
+    return int(p.positionSec)
+end function
+
+function clockLabel(sec as integer) as string
+    h = sec \ 3600
+    mm = (sec mod 3600) \ 60
+    ss = sec mod 60
+    if h > 0 then return h.toStr() + ":" + twoDigits(mm) + ":" + twoDigits(ss)
+    return mm.toStr() + ":" + twoDigits(ss)
+end function
+
+function twoDigits(n as integer) as string
+    if n < 10 then return "0" + n.toStr()
+    return n.toStr()
+end function
+
+function resumeLine(p as dynamic) as string
+    s = resumeFrom(p)
+    if s = 0 then return ""
+    return "Resume from " + clockLabel(s) + "   " + chr(183) + "   * to start over"
+end function
+
+' Shown in the player. Starting over is * on the tile or episode: the Video node keeps * for its own options menu.
+function resumedHint(sec as integer) as string
+    return "Resumed at " + clockLabel(sec)
+end function
+
+' The PUT body. Keys are quoted: FormatJson lowercases unquoted AA keys, which fc-progress rejects (seen 2026-12-18).
+function progressBody(r as object) as string
+    return FormatJson({ "positionSec": r.positionSec, "durationSec": r.durationSec })
+end function
+
+' A progress report for fc-progress, or invalid when there's nothing worth saving yet.
+function progressReport(titleId as string, positionSec as dynamic, durationSec as dynamic) as dynamic
+    if positionSec = invalid or durationSec = invalid or positionSec <= 0 or durationSec <= 0 then return invalid
+    return { titleId: titleId, positionSec: positionSec, durationSec: durationSec }
+end function

@@ -7,17 +7,29 @@ sub fetch()
     x.setUrl(m.top.url)
     port = CreateObject("roMessagePort")
     x.setMessagePort(port)
-    if not x.asyncGetToString()
+    x.retainBodyOnError(true)
+    if m.top.token <> "" then x.addHeader("Authorization", "Bearer " + m.top.token)
+    method = m.top.method
+    if method = "GET"
+        started = x.asyncGetToString()
+    else
+        x.addHeader("Content-Type", "application/json")
+        x.setRequest(method)
+        started = x.asyncPostFromString(m.top.requestBody)
+    end if
+    if not started
         m.top.failed = "request not started"
         return
     end if
-    msg = wait(5000, port)
+    msg = wait(m.top.timeoutMs, port)
     if type(msg) <> "roUrlEvent"
         x.asyncCancel()
         m.top.failed = "timeout"
-    else if msg.getResponseCode() <> 200
+    else if msg.getResponseCode() < 200 or msg.getResponseCode() >= 300
         m.top.failed = "HTTP " + msg.getResponseCode().toStr()
     else
-        m.top.body = msg.getString()
+        b = msg.getString()
+        if b = "" then b = "{}"
+        m.top.body = b
     end if
 end sub

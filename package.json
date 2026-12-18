@@ -13,7 +13,8 @@
     "test": "node --test test/",
     "streams": "npm run build && sh scripts/make-ladder.sh && node scripts/streams.mjs",
     "stream-host": "sh scripts/make-ladder.sh && node scripts/stream-host.mjs",
-    "e2e:series": "npm run build && node scripts/e2e-series.mjs"
+    "e2e:series": "npm run build && node scripts/e2e-series.mjs",
+    "e2e:progress": "npm run build && node scripts/e2e-progress.mjs"
   },
   "author": "",
   "license": "PolyForm-Noncommercial-1.0.0",

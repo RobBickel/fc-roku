@@ -6,6 +6,9 @@ sub init()
     m.heartbeat.observeField("fire", "onHeartbeat")
     m.renew = m.top.findNode("renew")
     m.renew.observeField("fire", "onRenew")
+    m.hint = m.top.findNode("resumeHint")
+    m.hintTimer = m.top.findNode("hintTimer")
+    m.hintTimer.observeField("fire", "hideHint")
     m.qoe = invalid
     m.drm = invalid
     m.current = invalid
@@ -31,6 +34,9 @@ sub onContent()
     ' SceneGraph re-notifies a node field when a field ON that node changes; only a new title starts a session.
     if m.current <> invalid and m.current.isSameNode(content) then return
     m.current = content
+    m.resumedFrom = 0
+    if content.PlayStart <> invalid then m.resumedFrom = int(content.PlayStart)
+    m.hintShown = false
     if m.qoe <> invalid
         m.qoe.endSession("title_change", m.video.position)
         releaseDrm("title_change")
@@ -196,6 +202,14 @@ sub onState()
         close("error")
     else
         m.qoe.onState(state, m.video.position)
+        if state = "playing" and m.resumedFrom > 0 and not m.hintShown
+            m.hintShown = true
+            print "[progress] resumed " + m.top.content.id + " at " + m.resumedFrom.toStr() + " s"
+            m.top.findNode("resumeHintText").text = resumedHint(m.resumedFrom)
+            m.hint.visible = true
+            m.hintTimer.control = "start"
+        end if
+        if state = "paused" then reportProgress(m.video.position)
         if state = "finished" then close("completed")
     end if
 end sub
@@ -209,9 +223,30 @@ end sub
 
 sub onHeartbeat()
     if m.qoe <> invalid then m.qoe.heartbeat(m.video.position)
+    reportProgress(m.video.position)
+end sub
+
+' Saved every 30 s, on pause and on exit (architecture §6.1c); not derived from QoE events.
+sub reportProgress(position as dynamic)
+    if m.top.content = invalid then return
+    duration = m.video.duration
+    if (duration = invalid or duration <= 0) and m.top.content.durationSec <> invalid then duration = m.top.content.durationSec
+    r = progressReport(m.top.content.id, position, duration)
+    if r = invalid then return
+    m.top.lastProgress = r
+    if m.top.progressSink <> invalid then m.top.progressSink.report = r
+end sub
+
+sub hideHint()
+    m.hint.visible = false
 end sub
 
 sub close(endReason as string)
+    position = m.video.position
+    if endReason = "completed" then position = m.video.duration
+    reportProgress(position)
+    hideHint()
+    m.hintTimer.control = "stop"
     releaseDrm(endReason)
     m.heartbeat.control = "stop"
     m.video.control = "stop"

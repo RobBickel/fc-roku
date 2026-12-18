@@ -28,7 +28,9 @@ const qoeUrl = process.env.FC_QOE_URL ?? `http://${devHost}:8092/v1/events`;
 const drmRenewSec = Number(process.env.FC_DRM_RENEW_SEC ?? 300);
 // The live catalog (fc-catalog). FC_CATALOG_URL overrides; "" disables it (bundled catalog only).
 const catalogUrl = process.env.FC_CATALOG_URL ?? `http://${devHost}:8097/v1/home`;
-writeFileSync("src/data/config.json", JSON.stringify({ qoeUrl, drmRenewSec, catalogUrl, devHost }, null, 2));
+// Watch progress (fc-progress). FC_PROGRESS_URL overrides; "" disables resume.
+const progressUrl = process.env.FC_PROGRESS_URL ?? `http://${devHost}:8096`;
+writeFileSync("src/data/config.json", JSON.stringify({ qoeUrl, drmRenewSec, catalogUrl, progressUrl, devHost }, null, 2));
 console.log(`catalog -> ${catalogUrl || "(bundled only)"}`);
 console.log(`QoE events -> ${qoeUrl}`);
 console.log(`synced src/data/home.json from @fire-channel/contracts (local dev servers -> ${devHost})`);

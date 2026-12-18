@@ -1,0 +1,57 @@
+' Resume (architecture §6.1c): resume past 10 s unless finished; how the point reads on screen.
+namespace tests
+
+    @suite("Progress")
+    class ProgressTests extends rooibos.BaseTestSuite
+
+        @describe("where playback starts")
+
+        @it("resumes at the saved point, whole seconds")
+        function _()
+            m.assertEqual(resumeFrom({ positionSec: 312.7, durationSec: 888, finished: false }), 312)
+        end function
+
+        @it("starts at 0 for the first 10 s, a finished title, or nothing saved")
+        function _()
+            m.assertEqual(resumeFrom({ positionSec: 9.5, durationSec: 888, finished: false }), 0)
+            m.assertEqual(resumeFrom({ positionSec: 870, durationSec: 888, finished: true }), 0)
+            m.assertEqual(resumeFrom(invalid), 0)
+        end function
+
+        @describe("labels")
+
+        @it("clock times: h:mm:ss over an hour, m:ss under")
+        function _()
+            m.assertEqual(clockLabel(3733), "1:02:13")
+            m.assertEqual(clockLabel(2530), "42:10")
+            m.assertEqual(clockLabel(5), "0:05")
+        end function
+
+        @it("the hero offers to resume; the player says where it resumed and how to start over")
+        function _()
+            m.assertEqual(resumeLine({ positionSec: 2530, durationSec: 5000, finished: false }), "Resume from 42:10   ·   * to start over")
+            m.assertEqual(resumeLine({ positionSec: 3, durationSec: 5000, finished: false }), "")
+            m.assertEqual(resumeLine(invalid), "")
+            m.assertEqual(resumedHint(2530), "Resumed at 42:10")
+        end function
+
+        @describe("reports")
+
+        @it("the saved JSON keeps the contract's camelCase (BrightScript lowercases unquoted keys)")
+        function _()
+            body = progressBody({ titleId: "t", positionSec: 312.5, durationSec: 888 })
+            m.assertTrue(body.instr("""positionSec"":312.5") >= 0, body)
+            m.assertTrue(body.instr("""durationSec"":888") >= 0, body)
+            m.assertEqual(body.instr("titleId"), -1, body)
+        end function
+
+        @it("a report carries the position and duration in seconds; nothing before playback starts")
+        function _()
+            m.assertEqual(progressReport("t", 312.5, 888), { titleId: "t", positionSec: 312.5, durationSec: 888 })
+            m.assertInvalid(progressReport("t", 0, 888))
+            m.assertInvalid(progressReport("t", 10, 0))
+        end function
+
+    end class
+
+end namespace

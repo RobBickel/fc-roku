@@ -1,0 +1,63 @@
+sub init()
+    m.top.functionName = "syncLoop"
+end sub
+
+' The token never goes to the console or the QoE events (architecture §4).
+function registerDevice(base as string) as string
+    reg = CreateObject("roRegistrySection", "fire_channel")
+    if reg.exists("progressToken") then return reg.read("progressToken")
+    x = CreateObject("roUrlTransfer")
+    x.setUrl(base + "/v1/devices")
+    x.addHeader("Content-Type", "application/json")
+    port = CreateObject("roMessagePort")
+    x.setMessagePort(port)
+    if not x.asyncPostFromString("{}") then return ""
+    msg = wait(5000, port)
+    if type(msg) <> "roUrlEvent" or msg.getResponseCode() <> 201
+        print "[progress] device registration failed"
+        return ""
+    end if
+    body = ParseJson(msg.getString())
+    if body = invalid or body.token = invalid then return ""
+    reg.write("progressToken", body.token)
+    reg.flush()
+    print "[progress] device registered"
+    return body.token
+end function
+
+sub syncLoop()
+    base = m.top.baseUrl
+    token = ""
+    while token = ""
+        token = registerDevice(base)
+        if token = "" then sleep(30000)
+    end while
+    m.top.token = token
+    port = CreateObject("roMessagePort")
+    m.top.observeField("report", port)
+    xfer = invalid
+    pending = invalid
+    while true
+        msg = wait(0, port)
+        t = type(msg)
+        if t = "roSGNodeEvent" and msg.getField() = "report"
+            pending = msg.getData() ' only the newest report matters
+        else if t = "roUrlEvent" and xfer <> invalid and msg.getSourceIdentity() = xfer.getIdentity()
+            code = msg.getResponseCode()
+            if code = 204 then m.top.saved = m.top.saved + 1 else print "[progress] save failed: " + code.toStr()
+            xfer = invalid
+        end if
+        if xfer = invalid and pending <> invalid
+            r = pending
+            pending = invalid
+            xfer = CreateObject("roUrlTransfer")
+            xfer.setMessagePort(port)
+            xfer.setUrl(base + "/v1/progress/" + xfer.escape(r.titleId))
+            xfer.addHeader("Authorization", "Bearer " + token)
+            xfer.addHeader("Content-Type", "application/json")
+            xfer.setRequest("PUT")
+            print "[progress] save " + r.titleId + " at " + int(r.positionSec).toStr() + " of " + int(r.durationSec).toStr() + " s"
+            if not xfer.asyncPostFromString(progressBody(r)) then xfer = invalid
+        end if
+    end while
+end sub

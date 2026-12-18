@@ -34,7 +34,22 @@ sub init()
     if m.devHost <> invalid then m.series.devHost = m.devHost
     if config <> invalid and config.catalogUrl <> invalid then m.series.catalogUrl = config.catalogUrl
     m.series.observeField("playRequest", "onSeriesPlay")
+    ' Watch progress (architecture §6.1c): saved per device account (decision 005), read back to resume.
+    m.saved = {}
+    m.progressToken = ""
+    m.progressWait = m.top.findNode("progressWait")
+    m.progressWait.observeField("fire", "onProgressWait")
+    if config <> invalid and config.progressUrl <> invalid and config.progressUrl <> ""
+        m.progressUrl = config.progressUrl
+        m.progress = CreateObject("roSGNode", "ProgressSync")
+        m.progress.baseUrl = m.progressUrl
+        m.progress.observeField("token", "onProgressToken")
+        m.progress.control = "run"
+        m.player.progressSink = m.progress
+        m.series.progressUrl = m.progressUrl
+    end if
     m.series.observeField("closed", "onSeriesClosed")
+    m.series.observeField("focusedEpisode", "onSeriesEpisodeFocused")
     if config <> invalid and config.catalogUrl <> invalid and config.catalogUrl <> ""
         m.catalogFetch = CreateObject("roSGNode", "CatalogFetch")
         m.catalogFetch.url = config.catalogUrl
@@ -136,8 +151,70 @@ sub onTileFocused()
     if item.nextText <> "" then m.hero.meta.text = item.metaText + "  " + chr(183) + "  " + item.nextText
     m.hero.synopsis.text = item.description
     m.hero.credit.text = item.credit
+    showResume(item)
+    if item.kind <> "series" then fetchProgress(item.id)
     m.dwell.control = "stop"
     m.dwell.control = "start"
+end sub
+
+' --- watch progress -------------------------------------------------------------------------------------------------
+sub onProgressToken()
+    m.progressToken = m.progress.token
+    m.series.progressToken = m.progressToken
+    ' A cold-start deep link can ask to play before the token is loaded; it's been waiting for this.
+    if m.waiting <> invalid then fetchProgress(m.waiting.item.id)
+    if m.home.visible and m.rails.content <> invalid then onTileFocused()
+end sub
+
+' The hero adds "Resume from 42:10" when this title has a saved point.
+sub showResume(item as object)
+    line = resumeLine(m.saved[item.id])
+    if line <> "" then m.hero.meta.text = m.hero.meta.text + "  " + chr(183) + "  " + line
+end sub
+
+' Fetched while the viewer rests on a tile, so OK doesn't wait on the network. Known (even "nothing saved") is kept.
+sub fetchProgress(id as string)
+    if m.progressToken = "" or m.saved.doesExist(id) then return
+    task = CreateObject("roSGNode", "CatalogFetch")
+    task.addFields({ titleId: id })
+    task.url = m.progressUrl + "/v1/progress/" + id
+    task.token = m.progressToken
+    task.timeoutMs = 3000
+    task.observeField("body", "onProgressFetched")
+    task.observeField("failed", "onProgressFetched")
+    task.control = "run"
+end sub
+
+sub onProgressFetched(e as object)
+    task = e.getRoSGNode()
+    id = task.titleId
+    p = invalid
+    if task.body <> "" then p = ParseJson(task.body)
+    if p = invalid and task.failed <> "HTTP 404" and task.failed <> "" then print "[progress] lookup failed for " + id + ": " + task.failed
+    if p = invalid then p = {}
+    m.saved[id] = p
+    m.series.saved = m.saved
+    if m.home.visible and m.rails.content <> invalid
+        f = focusedItem(m.rails.rowItemFocused)
+        if f.id = id
+            m.hero.meta.text = f.metaText
+            showResume(f)
+        end if
+    end if
+    if m.waiting <> invalid and m.waiting.item.id = id then startWaiting()
+end sub
+
+sub onProgressWait()
+    if m.waiting = invalid then return
+    print "[progress] no saved point in time for " + m.waiting.item.id + "; starting at 0"
+    startWaiting()
+end sub
+
+sub startWaiting()
+    w = m.waiting
+    m.waiting = invalid
+    m.progressWait.control = "stop"
+    startPlay(w.item, w.from)
 end sub
 
 sub onDwell()
@@ -188,9 +265,27 @@ sub onTileSelected()
     end if
 end sub
 
-' One video decoder at a time: the preview stops before the player starts.
+' One video decoder at a time: the preview stops before the player starts. A play starts from the saved point;
+' when that isn't known yet (deep links, up next), it waits for it, at most 1.5 s.
 sub play(item as object, from as string)
     stopPreview()
+    if m.progressUrl <> invalid and not m.saved.doesExist(item.id)
+        ' Not known yet. Fetch it now, or as soon as the token is loaded (a cold-start deep link).
+        m.waiting = { item: item, from: from }
+        fetchProgress(item.id)
+        m.progressWait.control = "start"
+        return
+    end if
+    startPlay(item, from)
+end sub
+
+sub startPlay(item as object, from as string)
+    item.PlayStart = resumeFrom(m.saved[item.id])
+    if m.startOver = true
+        m.startOver = false
+        item.PlayStart = 0
+        print "[progress] start over " + item.id
+    end if
     m.from = from
     m.home.visible = false
     m.series.visible = false
@@ -209,7 +304,16 @@ sub openSeries(seriesId as string, episodeId as string, autoplay as boolean)
 end sub
 
 sub onSeriesPlay()
+    if m.series.startOver
+        m.series.startOver = false
+        m.startOver = true
+    end if
     play(m.series.playRequest, "series")
+end sub
+
+sub onSeriesEpisodeFocused()
+    id = m.series.focusedEpisode
+    if id <> "" then fetchProgress(id)
 end sub
 
 sub onSeriesClosed()
@@ -244,6 +348,13 @@ end sub
 
 sub onPlayerClosed()
     m.player.visible = false
+    ' What was just watched is the saved point now (the save itself is on its way to fc-progress).
+    last = m.player.lastProgress
+    c = m.player.content
+    if last <> invalid and c <> invalid and last.titleId = c.id
+        m.saved[c.id] = { positionSec: last.positionSec, durationSec: last.durationSec, finished: last.positionSec >= last.durationSec * 0.95 }
+        m.series.saved = m.saved
+    end if
     if m.from = "series"
         ' Back to the series; an episode that played to its end offers the next one.
         m.series.visible = true
@@ -253,7 +364,7 @@ sub onPlayerClosed()
     end if
     m.home.visible = true
     m.rails.setFocus(true)
-    m.dwell.control = "start"
+    onTileFocused()
 end sub
 
 sub onPlayerFailure()
@@ -266,3 +377,13 @@ end sub
 sub onToastTimer()
     m.toast.visible = false
 end sub
+
+' * on a home tile with a saved point plays it from the beginning (episodes: SeriesView).
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press or key <> "options" or not m.home.visible or not m.rails.hasFocus() then return false
+    item = focusedItem(m.rails.rowItemFocused)
+    if item.kind = "series" or resumeFrom(m.saved[item.id]) = 0 then return false
+    m.startOver = true
+    play(item, "home")
+    return true
+end function

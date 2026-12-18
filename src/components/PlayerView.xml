@@ -10,16 +10,28 @@
         <field id="sender" type="node" />
         <field id="renewSec" type="integer" value="300" />
         <field id="failure" type="string" alwaysNotify="true" />
+        <!-- Watch progress: reports go to this ProgressSync; the last one is kept for the caller when the player closes. -->
+        <field id="progressSink" type="node" />
+        <field id="lastProgress" type="assocarray" />
         <!-- A protected title the viewer is resting on: get entitlement + license and prebuffer it, hidden. -->
         <field id="prepare" type="node" alwaysNotify="true" onChange="onPrepare" />
     </interface>
     <script type="text/brightscript" uri="pkg:/source/QoeSession.bs" />
     <script type="text/brightscript" uri="pkg:/source/Drm.bs" />
     <script type="text/brightscript" uri="pkg:/source/Home.bs" />
+    <script type="text/brightscript" uri="pkg:/source/Progress.bs" />
     <script type="text/brightscript" uri="PlayerView.bs" />
     <children>
         <Video id="video" width="1920" height="1080" enableUI="true" />
         <Timer id="heartbeat" duration="30" repeat="true" />
         <Timer id="renew" repeat="true" />
+        <Group id="resumeHint" translation="[96,72]" visible="false">
+            <Rectangle width="760" height="64" color="0x0B0B0FCC" />
+            <Rectangle width="6" height="64" color="0xFF6A2BFF" />
+            <Label id="resumeHintText" translation="[28,0]" width="720" height="64" vertAlign="center" color="0xFFFFFFFF">
+                <Font role="font" uri="font:SystemFontFile" size="24" />
+            </Label>
+        </Group>
+        <Timer id="hintTimer" duration="6" />
     </children>
 </component>

@@ -13,6 +13,9 @@ sub init()
     m.episodesRow.observeField("rowItemFocused", "onEpisodeFocused")
     m.episodesRow.observeField("rowItemSelected", "onEpisodeSelected")
     m.fetches = {}
+    m.tokenWait = m.top.findNode("tokenWait")
+    m.tokenWait.observeField("fire", "onTokenWait")
+    m.top.observeField("progressToken", "onTokenReady")
     reset()
 end sub
 
@@ -42,6 +45,11 @@ end sub
 sub fetch(kind as string, path as string)
     task = CreateObject("roSGNode", "CatalogFetch")
     task.url = catalogBase(m.top.catalogUrl) + path
+    if kind = "next"
+        task.url = m.top.progressUrl + "/v1/progress/series/" + path + "/next"
+        task.token = m.top.progressToken
+        task.timeoutMs = 2000
+    end if
     task.observeField("body", "onFetched")
     task.observeField("failed", "onFetchFailed")
     m.fetches[kind] = task
@@ -65,6 +73,7 @@ sub onFetched(e as object)
         onError(kind + ": not JSON")
         return
     end if
+    if kind = "next" then onNext(body)
     if kind = "title" then onTitle(body)
     if kind = "page" then onPage(body)
     if kind = "season" then onSeason(body)
@@ -75,6 +84,12 @@ sub onFetchFailed(e as object)
     kind = fetchKind(task)
     if kind = invalid then return
     m.fetches[kind] = invalid
+    if kind = "next"
+        ' No saved progress service answer: open the series the plain way.
+        print "[series] next episode unavailable (" + task.failed + ")"
+        fetch("page", "series/" + m.seriesId)
+        return
+    end if
     onError(kind + ": " + task.failed)
 end sub
 
@@ -88,8 +103,44 @@ end sub
 sub onSeriesId()
     reset()
     m.pendingPlay = m.top.autoplay
+    m.seriesId = m.top.seriesId
     print "[series] open " + m.top.seriesId
-    fetch("page", "series/" + m.top.seriesId)
+    ' Where this viewer is in the series decides the episode it opens on (and plays, from a deep link).
+    if m.top.progressToken <> ""
+        fetch("next", m.seriesId)
+    else if m.top.progressUrl <> ""
+        ' A cold-start deep link arrives before the token is loaded: wait for it, briefly.
+        m.awaitingToken = true
+        m.tokenWait.control = "start"
+    else
+        fetch("page", "series/" + m.seriesId)
+    end if
+end sub
+
+sub onTokenReady()
+    if m.awaitingToken <> true or m.top.progressToken = "" then return
+    m.awaitingToken = false
+    m.tokenWait.control = "stop"
+    fetch("next", m.seriesId)
+end sub
+
+sub onTokenWait()
+    if m.awaitingToken <> true then return
+    m.awaitingToken = false
+    print "[series] no progress token in time; opening " + m.seriesId + " the plain way"
+    fetch("page", "series/" + m.seriesId)
+end sub
+
+sub onNext(n as object)
+    print "[series] " + m.seriesId + ": " + n.reason + " " + n.titleId
+    if n.reason = "first"
+        fetch("page", "series/" + m.seriesId)
+        return
+    end if
+    ' Caught up: show the series (on the latest episode) rather than replaying something already finished.
+    if n.reason = "caught_up" then m.pendingPlay = false
+    m.focusId = n.titleId
+    fetch("title", "titles/" + n.titleId)
 end sub
 
 ' An episode deep link: find its series and season first, then open the series focused on it.
@@ -191,7 +242,7 @@ function episodeNode(parent as object, t as object) as object
     item = parent.createChild("ContentNode")
     art = t.artwork
     if art = invalid then art = {}
-    item.addFields({ accent: m.accent, episode: t.episode, season: t.season, seriesId: m.seriesId, backdrop: artworkUri(art.backdrop, m.top.catalogUrl) })
+    item.addFields({ accent: m.accent, episode: t.episode, season: t.season, seriesId: m.seriesId, durationSec: t.durationSec, backdrop: artworkUri(art.backdrop, m.top.catalogUrl) })
     if t.accent <> invalid then item.accent = t.accent
     item.id = t.id
     item.title = t.name
@@ -216,11 +267,21 @@ sub onSeasonFocused()
 end sub
 
 sub onEpisodeFocused()
-    i = m.episodesRow.rowItemFocused[1]
+    ' Also runs when saved points arrive (the saved field), possibly before any episode has focus.
+    f = m.episodesRow.rowItemFocused
+    if f = invalid or f.count() < 2 or f[1] = invalid then return
+    i = f[1]
     if i < 0 or i >= m.episodes.count() then return
     t = m.episodes[i]
-    m.top.findNode("episodeLine").text = episodeLine(t)
+    line = episodeLine(t)
+    saved = m.top.saved
+    if saved <> invalid
+        r = resumeLine(saved[t.id])
+        if r <> "" then line = line + "  " + chr(183) + "  " + r
+    end if
+    m.top.findNode("episodeLine").text = line
     m.top.findNode("episodeSynopsis").text = t.synopsis
+    m.top.focusedEpisode = t.id
 end sub
 
 sub onEpisodeSelected()
@@ -312,6 +373,11 @@ function onKeyEvent(key as string, press as boolean) as boolean
     end if
     if key = "back"
         m.top.closed = true
+        return true
+    end if
+    if key = "options" and m.episodesRow.hasFocus() and m.episodes.count() > 0
+        m.top.startOver = true
+        play(m.episodes[m.episodesRow.rowItemFocused[1]])
         return true
     end if
     return false

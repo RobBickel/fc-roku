@@ -41,6 +41,8 @@ const position = async () => Number((await ecp("/query/media-player")).match(/<p
 
 log = console8085();
 await log.ready;
+// On connect the console replays the previous run's output; let it arrive before marking where this run starts.
+await sleep(2000);
 let failed = false;
 try {
   let launchMark = 0;
