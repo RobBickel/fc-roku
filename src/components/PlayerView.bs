@@ -9,6 +9,7 @@ sub init()
     m.qoe = invalid
     m.drm = invalid
     m.current = invalid
+    m.prepared = invalid
 end sub
 
 ' QoE events (fc-contracts qoe-event.schema.json) go to fc-qoe-ingest through the QoeSender task, and to the
@@ -34,19 +35,45 @@ sub onContent()
         m.qoe.endSession("title_change", m.video.position)
         releaseDrm("title_change")
     end if
+    ' Was this title prepared while the viewer rested on it? Then the same DRM session plays now.
+    p = m.prepared
+    if p <> invalid and not p.item.isSameNode(content)
+        cancelPrepared()
+        p = invalid
+    end if
+    m.prepared = invalid
+    sessionId = CreateObject("roDeviceInfo").GetRandomUUID()
+    if p <> invalid then sessionId = p.sessionId
     session = new QoeSession({
         titleId: content.id,
-        sessionId: CreateObject("roDeviceInfo").GetRandomUUID(),
+        sessionId: sessionId,
         clock: new EpochClock(),
         sink: new QoeLog(m.top.sender)
     })
     m.qoe = new RokuVideoQoe(session)
     m.qoe.playRequested()
-    m.video.setFocus(true)
     m.heartbeat.control = "start"
+    if p <> invalid
+        m.drm = p.drm
+        m.drm.unobserveField("token")
+        m.drm.unobserveField("failed")
+        m.drm.observeField("failed", "onDrmFailed")
+        m.entitlementClock = p.clock
+        if p.started
+            print "[drm] playing prepared session"
+            m.renew.duration = m.top.renewSec
+            m.renew.control = "start"
+            m.video.setFocus(true)
+            m.video.control = "play"
+        else
+            m.pending = content
+            m.drm.observeField("token", "onDrmToken")
+        end if
+        return
+    end if
     ' Protected titles on our license server: entitlement first. Its time counts toward TTFF, as on webOS.
     drm = content.drmParams
-    if drm <> invalid and drmServerBase(drm.licenseServerURL) <> invalid
+    if isProtected(drm) and drmServerBase(drm.licenseServerURL) <> invalid
         m.pending = content
         m.entitlementClock = CreateObject("roTimespan")
         m.drm = CreateObject("roSGNode", "DrmSession")
@@ -61,8 +88,60 @@ sub onContent()
     end if
 end sub
 
+' Hover preparation for protected titles (architecture §1.3 prefetch): the license round trip and first segment happen
+' before OK, so they leave time to first frame. TTFF is still measured from OK. A prepared session holds a stream lease,
+' so it's released as soon as the viewer moves on.
+sub onPrepare()
+    item = m.top.prepare
+    if m.prepared <> invalid and item <> invalid and m.prepared.item.isSameNode(item) then return
+    cancelPrepared()
+    if item = invalid or m.qoe <> invalid then return
+    drm = item.drmParams
+    if not isProtected(drm) or drmServerBase(drm.licenseServerURL) = invalid then return
+    task = CreateObject("roSGNode", "DrmSession")
+    m.prepared = { item: item, sessionId: CreateObject("roDeviceInfo").GetRandomUUID(), drm: task, clock: CreateObject("roTimespan"), started: false }
+    task.licenseUrl = drm.licenseServerURL
+    task.titleId = item.id
+    task.sessionId = m.prepared.sessionId
+    task.observeField("token", "onPreparedToken")
+    task.observeField("failed", "onPreparedFailed")
+    task.control = "run"
+end sub
+
+sub onPreparedToken()
+    p = m.prepared
+    if p = invalid or p.drm.token = "" then return
+    print "[drm] prepared: entitlement " + p.clock.totalMilliseconds().toStr() + " ms, prebuffering " + p.item.id
+    c = p.item.clone(false)
+    d = c.drmParams
+    c.drmParams = { keySystem: d.keySystem, licenseServerURL: withToken(d.licenseServerURL, p.drm.token) }
+    m.video.content = c
+    m.video.control = "prebuffer"
+    p.started = true
+end sub
+
+sub onPreparedFailed()
+    print "[drm] prepare failed: " + m.prepared.drm.failed
+    cancelPrepared()
+end sub
+
+sub cancelPrepared()
+    p = m.prepared
+    if p = invalid then return
+    m.prepared = invalid
+    if p.started
+        m.video.control = "stop"
+        m.video.content = invalid
+    end if
+    if p.drm.token <> ""
+        p.drm.report = { kind: "release", body: usageReport(0, 0, "active", "title_change") }
+        print "[drm] prepared session released"
+    end if
+end sub
+
 sub startVideo(content as object)
     m.video.content = content
+    m.video.setFocus(true)
     m.video.control = "play"
 end sub
 

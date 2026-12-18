@@ -56,6 +56,10 @@ function buildCatalog(home as object) as object
             item.HDPosterUrl = artworkUri(art.thumbnail)
             item.url = t.stream.url
             item.streamFormat = t.stream.format
+            if t.stream.drm <> invalid
+                d = drmParams(t.stream.drm.scheme, t.stream.drm.licenseUrl)
+                if d <> invalid then item.drmParams = d
+            end if
         end for
     end for
     return root
@@ -69,6 +73,7 @@ end function
 sub onTileFocused()
     item = focusedItem(m.rails.rowItemFocused)
     stopPreview()
+    m.player.prepare = invalid
     m.backdrop.uri = item.backdrop
     m.hero.name.text = item.title
     m.hero.meta.text = metaLine(item.year, item.durationSec, item.streamFormat)
@@ -81,6 +86,11 @@ end sub
 sub onDwell()
     if not m.home.visible then return
     item = focusedItem(m.rails.rowItemFocused)
+    ' Protected titles: no preview (it would need its own licence); get this one ready to play instead.
+    if isProtected(item.drmParams)
+        m.player.prepare = item
+        return
+    end if
     c = CreateObject("roSGNode", "ContentNode")
     c.id = item.id
     c.url = item.url

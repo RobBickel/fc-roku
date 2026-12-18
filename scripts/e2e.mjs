@@ -5,7 +5,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import Ajv from "ajv/dist/2020.js";
-import { console8085, ecp, nodeHas, press, sgnodes, sideload, sleep } from "./roku.mjs";
+import { appAlive, console8085, crashLines, ecp, nodeHas, press, sgnodes, sideload, sleep } from "./roku.mjs";
 
 const require = createRequire(import.meta.url);
 const schema = JSON.parse(readFileSync(require.resolve("@fire-channel/contracts/schemas/qoe-event.schema.json"), "utf8"));
@@ -14,9 +14,13 @@ const home = JSON.parse(readFileSync("src/data/home.json", "utf8"));
 const first = home.rails[0].titles[0];
 
 const steps = [];
+let log;
 const step = async (name, fn) => {
   const t0 = Date.now();
-  try { const detail = await fn(); steps.push({ name, ok: true, ms: Date.now() - t0, detail }); console.log(`ok   ${name}${detail ? `  (${detail})` : ""}`); }
+  try {
+    const detail = await fn();
+    if (name !== "sideload and launch" && (!(await appAlive()) || crashLines(log.lines).length)) throw new Error("the app exited or crashed");
+    steps.push({ name, ok: true, ms: Date.now() - t0, detail }); console.log(`ok   ${name}${detail ? `  (${detail})` : ""}`); }
   catch (e) { steps.push({ name, ok: false, ms: Date.now() - t0, error: e.message }); console.log(`FAIL ${name}: ${e.message}`); throw e; }
 };
 async function until(fn, ms, what) {
@@ -35,7 +39,7 @@ const homeShowing = async () => {
 const qoe = (log) => log.lines.filter((l) => l.includes("[qoe] ")).map((l) => JSON.parse(l.slice(l.indexOf("[qoe] ") + 6)));
 const position = async () => Number((await ecp("/query/media-player")).match(/<position>(\d+) ms<\/position>/)?.[1] ?? NaN);
 
-const log = console8085();
+log = console8085();
 await log.ready;
 let failed = false;
 try {
@@ -73,6 +77,16 @@ try {
     await press("Back");
     await log.waitFor(/\[qoe\] .*"session_end".*"endReason":"back"|\[qoe\] .*"endReason":"back".*"session_end"/, 10_000, "session_end(back)");
     await until(homeShowing, 10_000, "home visible again, focus on the same title");
+  });
+  await step("OK on the same tile again plays it again (a second session), and Back returns home", async () => {
+    // Regression: the player ignored a second play of the same title, leaving a hidden empty player; the next Back exited the app.
+    const mark = log.lines.length;
+    await press("Select");
+    const line = await until(async () => log.lines.slice(mark).find((l) => /\[qoe\] .*"first_frame"/.test(l)), 30_000, "second first_frame");
+    await sleep(2_000);
+    await press("Back");
+    await until(homeShowing, 10_000, "home visible again after the replay");
+    return `TTFF ${JSON.parse(line.slice(line.indexOf("{"))).startupMs} ms`;
   });
   await step("every QoE event satisfies the shared contract", async () => {
     const events = qoe(log);

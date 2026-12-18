@@ -4,3 +4,4 @@ reports/
 src/data/
 .DS_Store
 devpass.txt
+catalog.local.json

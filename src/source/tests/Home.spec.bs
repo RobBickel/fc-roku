@@ -39,6 +39,13 @@ namespace tests
             m.assertEqual(previewStartSec(7744), 180)
         end function
 
+        @it("a title is protected only if its DRM params name a key system (ContentNode's drmParams defaults to {})")
+        function _()
+            m.assertFalse(isProtected({}))
+            m.assertFalse(isProtected(invalid))
+            m.assertTrue(isProtected({ keySystem: "widevine", licenseServerURL: "http://h/v1/license/widevine" }))
+        end function
+
         @it("short clips preview from the start")
         function _()
             m.assertEqual(previewStartSec(60), 0)

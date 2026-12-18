@@ -1,22 +1,24 @@
 // Writes the Roku catalog (src/data/home.json, gitignored) from the shared fixture in fc-contracts.
 // FC_DEV_HOST overrides the address used for local dev servers (default: this machine's first LAN IPv4).
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import os from "node:os";
-import { artworkPaths, forRoku } from "./catalog.mjs";
+import { artworkPaths, forRoku, withLocal } from "./catalog.mjs";
 
 const require = createRequire(import.meta.url);
 const lan = Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === "IPv4" && !i.internal)?.address;
 const devHost = process.env.FC_DEV_HOST ?? lan ?? "localhost";
 const home = JSON.parse(readFileSync(require.resolve("@fire-channel/contracts/fixtures/home.json"), "utf8"));
 mkdirSync("src/data", { recursive: true });
-const roku = forRoku(home, { devHost });
+// catalog.local.json (git-ignored): private test media served from this machine, e.g. build/streams/<title>/.
+const local = existsSync("catalog.local.json") ? JSON.parse(readFileSync("catalog.local.json", "utf8")) : null;
+const roku = forRoku(withLocal(home, local), { devHost });
 writeFileSync("src/data/home.json", JSON.stringify(roku, null, 2));
 // Artwork for the titles kept, next to the catalog (paths are catalog-relative).
 const fixtures = path.dirname(require.resolve("@fire-channel/contracts/fixtures/home.json"));
 rmSync("src/data/artwork", { recursive: true, force: true });
-for (const p of artworkPaths(roku)) {
+for (const p of artworkPaths(forRoku(home, { devHost }))) {
   mkdirSync(path.dirname(`src/data/${p}`), { recursive: true });
   copyFileSync(path.join(fixtures, p), `src/data/${p}`);
 }

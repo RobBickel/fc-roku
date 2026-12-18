@@ -4,7 +4,7 @@
 // compatibility check against third-party hosts and can fail for reasons outside this repo.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { console8085, ecp, press, sideload, sleep } from "./roku.mjs";
+import { appAlive, console8085, crashLines, ecp, press, sideload, sleep } from "./roku.mjs";
 import { startStreamHost } from "./stream-host.mjs";
 
 const home = JSON.parse(readFileSync("src/data/home.json", "utf8"));
@@ -128,6 +128,12 @@ for (const c of cases) {
   console.log(`${r.result}${r.ttffMs != null ? `, TTFF ${r.ttffMs} ms` : ""}${r.errors.length ? `, ${r.errors.join(" ")}` : ""}`);
   results.push(r);
   await sleep(1500);
+  // A crashed app must stop the run loudly, not show up as later cases timing out.
+  if (!(await appAlive()) || crashLines(log.lines).length) {
+    r.result = `APP EXITED during or after this case${crashLines(log.lines).length ? " (BrightScript error)" : " (no BrightScript error: native crash or exit)"}`;
+    console.log(r.result);
+    break;
+  }
 }
 log.close();
 await sleep(12_000); // the app's sender flushes every 10 s

@@ -2,14 +2,18 @@
 <!-- Full-screen playback with Roku's own trick play UI and ABR. QoE events follow docs/architecture.md §2. -->
 <component name="PlayerView" extends="Group">
     <interface>
-        <field id="content" type="node" onChange="onContent" />
+        <!-- alwaysNotify: playing the same title again assigns the same node; it must still start a session. -->
+        <field id="content" type="node" alwaysNotify="true" onChange="onContent" />
         <field id="closed" type="boolean" alwaysNotify="true" />
         <field id="sender" type="node" />
         <field id="renewSec" type="integer" value="300" />
         <field id="failure" type="string" alwaysNotify="true" />
+        <!-- A protected title the viewer is resting on: get entitlement + license and prebuffer it, hidden. -->
+        <field id="prepare" type="node" alwaysNotify="true" onChange="onPrepare" />
     </interface>
     <script type="text/brightscript" uri="pkg:/source/QoeSession.bs" />
     <script type="text/brightscript" uri="pkg:/source/Drm.bs" />
+    <script type="text/brightscript" uri="pkg:/source/Home.bs" />
     <script type="text/brightscript" uri="PlayerView.bs" />
     <children>
         <Video id="video" width="1920" height="1080" enableUI="true" />

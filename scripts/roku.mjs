@@ -86,3 +86,11 @@ export function sgnodes() {
 /** True when the named node (by id/name) has the given attribute value in the tree. */
 export const nodeHas = (tree, name, attr, value) =>
   new RegExp(`<\\w+[^>]*name="${name}"[^>]*${attr}="${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`).test(tree);
+
+/** True while our dev channel is the foreground app. A crash or exit drops the TV back to the Roku home screen. */
+export async function appAlive() {
+  return (await ecp("/query/active-app")).includes('id="dev"');
+}
+
+/** BrightScript runtime errors in console output. A native player crash prints nothing, so also check appAlive(). */
+export const crashLines = (lines) => lines.filter((l) => /Runtime Error|BrightScript Micro Debugger|Backtrace:/i.test(l));

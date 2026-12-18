@@ -46,3 +46,18 @@ test("artwork paths of the titles kept, so the build bundles exactly those image
   ] }] };
   assert.deepEqual(artworkPaths(forRoku(h, { devHost: "h" })), ["artwork/x/thumb.jpg", "artwork/x/backdrop.jpg"]);
 });
+
+test("DRM license URLs on local dev servers are rewritten like stream URLs", () => {
+  const h = { rails: [{ id: "l", name: "L", titles: [{ id: "w", stream: { url: "http://localhost:8091/w/manifest.mpd", format: "dash",
+    drm: { scheme: "widevine", licenseUrl: "http://localhost:8090/v1/license/widevine" } } }] }] };
+  const t = forRoku(h, { devHost: "192.168.68.51" }).rails[0].titles[0];
+  assert.equal(t.stream.drm.licenseUrl, "http://192.168.68.51:8090/v1/license/widevine");
+});
+
+test("a local catalog layer (git-ignored, private media) adds its rails after the shared ones", async () => {
+  const { withLocal } = await import("../scripts/catalog.mjs");
+  const shared = { rails: [{ id: "a", name: "A", titles: [] }] };
+  const local = { rails: [{ id: "local", name: "Local", titles: [{ id: "x" }] }] };
+  assert.deepEqual(withLocal(shared, local).rails.map((r) => r.id), ["a", "local"]);
+  assert.deepEqual(withLocal(shared, null), shared);
+});

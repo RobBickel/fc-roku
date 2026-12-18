@@ -11,7 +11,8 @@ export function forRoku(home, { devHost }) {
       ...rail,
       titles: rail.titles
         .filter((t) => !t.stream.drm || ROKU_DRM.has(t.stream.drm.scheme))
-        .map((t) => ({ ...t, stream: { ...t.stream, url: t.stream.url.replace(LOCAL, `$1${devHost}`) } })),
+        .map((t) => ({ ...t, stream: { ...t.stream, url: t.stream.url.replace(LOCAL, `$1${devHost}`),
+          ...(t.stream.drm ? { drm: { ...t.stream.drm, licenseUrl: t.stream.drm.licenseUrl?.replace(LOCAL, `$1${devHost}`) } } : {}) } })),
     }))
     .filter((rail) => rail.titles.length > 0);
   return { ...home, rails };
@@ -20,4 +21,9 @@ export function forRoku(home, { devHost }) {
 /** Catalog-relative image paths the app must bundle (pkg:/data/<path>). */
 export function artworkPaths(home) {
   return home.rails.flatMap((r) => r.titles).flatMap((t) => (t.artwork ? [t.artwork.thumbnail, t.artwork.backdrop] : []));
+}
+
+/** Appends a local catalog layer (catalog.local.json: git-ignored, for private test media) after the shared rails. */
+export function withLocal(shared, local) {
+  return local ? { ...shared, rails: [...shared.rails, ...local.rails] } : shared;
 }

@@ -25,3 +25,8 @@ function previewStartSec(durationSec as integer) as integer
     if s > 180 then s = 180
     return s
 end function
+
+' ContentNode.drmParams defaults to an empty AA, not invalid: protected means a key system is named.
+function isProtected(params as dynamic) as boolean
+    return params <> invalid and type(params) = "roAssociativeArray" and params.keySystem <> invalid and params.keySystem <> ""
+end function
