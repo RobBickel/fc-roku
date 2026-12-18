@@ -2,7 +2,7 @@
 """Draws the app's UI images into src/images (committed). Needs Pillow; fonts are macOS Helvetica Neue.
 
 Splash and channel icons: flame + wordmark, centred as a group (checked by measuring drawn pixels, not by layout maths).
-Hero scrims, tile shade and the 9-patch focus ring are what make text readable over any artwork.
+Hero scrims and the 9-patch focus ring are what make text readable over any artwork.
 """
 import os
 from PIL import Image, ImageDraw, ImageFont
@@ -106,7 +106,6 @@ def main():
     # Hero: darken the left for the title block, and the bottom where the rails sit.
     gradient_alpha((1920, 1080), [(0, 235), (0.35, 200), (0.62, 40), (1, 0)], True).save(os.path.join(OUT, "scrim_left.png"))
     gradient_alpha((1920, 1080), [(0, 0), (0.42, 0), (0.62, 215), (0.72, 255), (1, 255)], False).save(os.path.join(OUT, "scrim_bottom.png"))
-    gradient_alpha((384, 216), [(0, 0), (0.45, 0), (1, 230)], False).save(os.path.join(OUT, "tile_shade.png"))
     focus_ring().save(os.path.join(OUT, "focus_ring.9.png"))
     print("ui assets written to", os.path.normpath(OUT))
 
