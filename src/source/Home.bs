@@ -1,10 +1,34 @@
 ' Home screen helpers (pure, unit tested).
 
-' Catalog artwork paths are relative to the catalog; the app bundles both under pkg:/data/.
-function artworkUri(path as dynamic) as string
+' Catalog artwork paths are relative to the catalog document: the catalog service's URL when the catalog came from
+' fc-catalog, or pkg:/data/ for the bundled fallback.
+function artworkUri(path as dynamic, catalogUrl = invalid as dynamic) as string
     if path = invalid or path = "" then return ""
     if path.instr("://") >= 0 then return path
+    if catalogUrl <> invalid and catalogUrl <> ""
+        i = catalogUrl.len() - 1
+        while i > 0 and catalogUrl.mid(i, 1) <> "/"
+            i = i - 1
+        end while
+        return catalogUrl.left(i + 1) + path
+    end if
     return "pkg:/data/" + path
+end function
+
+' Development only: dev servers in the catalog say localhost, which on the TV is the TV.
+function devUrl(url as string, devHost as dynamic, isDev as boolean) as string
+    if not isDev or devHost = invalid or devHost = "" then return url
+    for each h in ["://localhost", "://127.0.0.1"]
+        i = url.instr(h)
+        if i >= 0 then return url.left(i) + "://" + devHost + url.mid(i + h.len())
+    end for
+    return url
+end function
+
+' Roku has Widevine and PlayReady CDMs, not ClearKey; the shared catalog serves every platform.
+function playableOnRoku(stream as object) as boolean
+    if stream.drm = invalid then return true
+    return stream.drm.scheme = "widevine" or stream.drm.scheme = "playready"
 end function
 
 ' Whole minutes, or seconds for clips under a minute (a 4 s clip read "0 min").

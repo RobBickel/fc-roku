@@ -13,6 +13,11 @@ namespace tests
             m.assertEqual(artworkUri("artwork/sintel/thumb.jpg"), "pkg:/data/artwork/sintel/thumb.jpg")
         end function
 
+        @it("resolves artwork against the catalog service when the catalog came from it")
+        function _()
+            m.assertEqual(artworkUri("artwork/sintel/thumb.jpg", "http://10.0.0.2:8097/v1/home"), "http://10.0.0.2:8097/v1/artwork/sintel/thumb.jpg")
+        end function
+
         @it("leaves absolute artwork URLs alone, and missing artwork empty")
         function _()
             m.assertEqual(artworkUri("https://img.example/x.jpg"), "https://img.example/x.jpg")
@@ -44,6 +49,21 @@ namespace tests
             m.assertFalse(isProtected({}))
             m.assertFalse(isProtected(invalid))
             m.assertTrue(isProtected({ keySystem: "widevine", licenseServerURL: "http://h/v1/license/widevine" }))
+        end function
+
+        @it("development builds point localhost dev servers at the dev machine; store builds leave URLs alone")
+        function _()
+            m.assertEqual(devUrl("http://localhost:8091/x/manifest.mpd", "192.168.68.51", true), "http://192.168.68.51:8091/x/manifest.mpd")
+            m.assertEqual(devUrl("http://127.0.0.1:8090/v1/license/widevine", "192.168.68.51", true), "http://192.168.68.51:8090/v1/license/widevine")
+            m.assertEqual(devUrl("http://localhost:8091/x.mpd", "192.168.68.51", false), "http://localhost:8091/x.mpd")
+            m.assertEqual(devUrl("https://cdn.example/x.mpd", "192.168.68.51", true), "https://cdn.example/x.mpd")
+        end function
+
+        @it("Roku plays clear, Widevine and PlayReady titles, not ClearKey")
+        function _()
+            m.assertTrue(playableOnRoku({ url: "u", format: "dash" }))
+            m.assertTrue(playableOnRoku({ url: "u", format: "dash", drm: { scheme: "widevine" } }))
+            m.assertFalse(playableOnRoku({ url: "u", format: "dash", drm: { scheme: "clearkey" } }))
         end function
 
         @it("short clips preview from the start")

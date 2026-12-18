@@ -47,8 +47,15 @@ try {
   await step("sideload and launch", async () => { launchMark = log.lines.length; await sideload("build/app"); });
   await step(`home shows the first rail with "${first.name}"`, () =>
     until(homeShowing, 20_000, "home rendered"));
+  // With fc-catalog running, the live catalog must replace the bundled one, and artwork must come from the service.
+  const config = JSON.parse(readFileSync("src/data/config.json", "utf8"));
+  const live = config.catalogUrl && (await fetch(config.catalogUrl.replace(config.devHost, "localhost")).then((r) => r.ok, () => false));
+  if (live) await step("the home catalog comes from fc-catalog", async () => {
+    await until(async () => log.lines.slice(launchMark).some((l) => l.includes("[catalog] from fc-catalog")), 15_000, "catalog from fc-catalog");
+    return config.catalogUrl;
+  });
   await step("the hero shows the focused title's backdrop", async () => {
-    const want = `pkg:/data/${first.artwork.backdrop}`;
+    const want = live ? config.catalogUrl.replace(/home$/, first.artwork.backdrop) : `pkg:/data/${first.artwork.backdrop}`;
     await until(async () => nodeHas(await sgnodes(), "backdrop", "uri", want), 10_000, `backdrop ${want}`);
     return want;
   });

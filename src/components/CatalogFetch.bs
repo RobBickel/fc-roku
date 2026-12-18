@@ -1,0 +1,23 @@
+sub init()
+    m.top.functionName = "fetch"
+end sub
+
+sub fetch()
+    x = CreateObject("roUrlTransfer")
+    x.setUrl(m.top.url)
+    port = CreateObject("roMessagePort")
+    x.setMessagePort(port)
+    if not x.asyncGetToString()
+        m.top.failed = "request not started"
+        return
+    end if
+    msg = wait(5000, port)
+    if type(msg) <> "roUrlEvent"
+        x.asyncCancel()
+        m.top.failed = "timeout"
+    else if msg.getResponseCode() <> 200
+        m.top.failed = "HTTP " + msg.getResponseCode().toStr()
+    else
+        m.top.body = msg.getString()
+    end if
+end sub

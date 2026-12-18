@@ -10,6 +10,11 @@ catalog fixture in `fc-contracts`; playback uses Roku's `Video` node (its own AB
   (or `ROKU_DEV_PASSWORD` in the environment). Scripts never print it.
 - `fc-contracts` checked out next to this repo; `npm install`.
 
+## Catalog
+The app shows its bundled catalog (fc-contracts seed) at once and replaces it with the live one from fc-catalog
+(`FC_CATALOG_URL`, default `http://<this machine>:8097/v1/home`). Private test media: describe it in the git-ignored
+`catalog.local.json` and run `node scripts/publish-local.mjs` to publish it into your local fc-catalog.
+
 ## Commands
 | | |
 |---|---|

@@ -26,6 +26,9 @@ for (const p of artworkPaths(forRoku(home, { devHost }))) {
 const qoeUrl = process.env.FC_QOE_URL ?? `http://${devHost}:8092/v1/events`;
 // DRM renewals every 5 min (half the 10-min lease); FC_DRM_RENEW_SEC shortens it for on-device tests.
 const drmRenewSec = Number(process.env.FC_DRM_RENEW_SEC ?? 300);
-writeFileSync("src/data/config.json", JSON.stringify({ qoeUrl, drmRenewSec }, null, 2));
+// The live catalog (fc-catalog). FC_CATALOG_URL overrides; "" disables it (bundled catalog only).
+const catalogUrl = process.env.FC_CATALOG_URL ?? `http://${devHost}:8097/v1/home`;
+writeFileSync("src/data/config.json", JSON.stringify({ qoeUrl, drmRenewSec, catalogUrl, devHost }, null, 2));
+console.log(`catalog -> ${catalogUrl || "(bundled only)"}`);
 console.log(`QoE events -> ${qoeUrl}`);
 console.log(`synced src/data/home.json from @fire-channel/contracts (local dev servers -> ${devHost})`);

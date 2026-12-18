@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fetches the home catalog from fc-catalog (fc-contracts catalog.yaml GET /v1/home). -->
+<component name="CatalogFetch" extends="Task">
+    <interface>
+        <field id="url" type="string" />
+        <field id="body" type="string" />
+        <field id="failed" type="string" />
+    </interface>
+    <script type="text/brightscript" uri="CatalogFetch.bs" />
+</component>

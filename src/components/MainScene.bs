@@ -25,7 +25,17 @@ sub init()
     labelFont.uri = "font:BoldSystemFontFile"
     labelFont.size = 24
     m.rails.rowLabelFont = labelFont
-    m.rails.content = buildCatalog(m.catalog)
+    m.rails.content = buildCatalog(m.catalog, invalid)
+    ' The bundled catalog shows at once; the live one from fc-catalog replaces it when it arrives.
+    m.devHost = invalid
+    if config <> invalid then m.devHost = config.devHost
+    if config <> invalid and config.catalogUrl <> invalid and config.catalogUrl <> ""
+        m.catalogFetch = CreateObject("roSGNode", "CatalogFetch")
+        m.catalogFetch.url = config.catalogUrl
+        m.catalogFetch.observeField("body", "onCatalog")
+        m.catalogFetch.observeField("failed", "onCatalogFailed")
+        m.catalogFetch.control = "run"
+    end if
     m.rails.observeField("rowItemFocused", "onTileFocused")
     m.rails.observeField("rowItemSelected", "onTileSelected")
     m.player.observeField("closed", "onPlayerClosed")
@@ -38,8 +48,38 @@ sub init()
     m.top.signalBeacon("AppLaunchComplete")
 end sub
 
-' Catalog JSON (fc-contracts fixtures/home.json) -> RowList content: root > rails > titles.
-function buildCatalog(home as object) as object
+sub onCatalog()
+    home = ParseJson(m.catalogFetch.body)
+    if home = invalid or home.rails = invalid
+        print "[catalog] fc-catalog returned something that isn't a catalog; showing the bundled catalog"
+        return
+    end if
+    isDev = CreateObject("roAppInfo").IsDev()
+    rails = []
+    count = 0
+    for each rail in home.rails
+        titles = []
+        for each t in rail.titles
+            if playableOnRoku(t.stream)
+                t.stream.url = devUrl(t.stream.url, m.devHost, isDev)
+                if t.stream.drm <> invalid and t.stream.drm.licenseUrl <> invalid then t.stream.drm.licenseUrl = devUrl(t.stream.drm.licenseUrl, m.devHost, isDev)
+                titles.push(t)
+            end if
+        end for
+        if titles.count() > 0 then rails.push({ id: rail.id, name: rail.name, titles: titles })
+        count = count + titles.count()
+    end for
+    print "[catalog] from fc-catalog: " + count.toStr() + " titles in " + rails.count().toStr() + " rails"
+    m.catalog = { rails: rails }
+    m.rails.content = buildCatalog(m.catalog, m.catalogFetch.url)
+end sub
+
+sub onCatalogFailed()
+    print "[catalog] fc-catalog unavailable (" + m.catalogFetch.failed + "); showing the bundled catalog"
+end sub
+
+' Catalog JSON (fc-contracts catalog.yaml Home) -> RowList content: root > rails > titles.
+function buildCatalog(home as object, catalogUrl as dynamic) as object
     root = CreateObject("roSGNode", "ContentNode")
     for each rail in home.rails
         row = root.createChild("ContentNode")
@@ -48,12 +88,12 @@ function buildCatalog(home as object) as object
             item = row.createChild("ContentNode")
             art = t.artwork
             if art = invalid then art = {}
-            item.addFields({ accent: t.accent, year: t.year, durationSec: t.durationSec, backdrop: artworkUri(art.backdrop), credit: "" })
+            item.addFields({ accent: t.accent, year: t.year, durationSec: t.durationSec, backdrop: artworkUri(art.backdrop, catalogUrl), credit: "" })
             if art.credit <> invalid then item.credit = art.credit
             item.id = t.id
             item.title = t.name
             item.description = t.synopsis
-            item.HDPosterUrl = artworkUri(art.thumbnail)
+            item.HDPosterUrl = artworkUri(art.thumbnail, catalogUrl)
             item.url = t.stream.url
             item.streamFormat = t.stream.format
             if t.stream.drm <> invalid
