@@ -3,5 +3,11 @@ sub onContent()
     if c = invalid then return
     m.top.findNode("card").color = "0x" + c.accent.mid(1) + "FF"
     m.top.findNode("name").text = c.title
-    m.top.findNode("meta").text = c.year.toStr() + " · " + ucase(c.streamFormat) + " · " + (c.durationSec \ 60).toStr() + " min"
+    m.top.findNode("meta").text = c.year.toStr() + " · " + ucase(c.streamFormat) + " · " + durationLabel(c.durationSec)
 end sub
+
+' Whole minutes, or seconds for clips under a minute (a 4 s clip read "0 min").
+function durationLabel(sec as integer) as string
+    if sec < 60 then return sec.toStr() + " s"
+    return (sec \ 60).toStr() + " min"
+end function
